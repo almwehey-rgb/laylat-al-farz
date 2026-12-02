@@ -29,6 +29,8 @@ let stateSignature = '';
 let choices = [];
 let locked = false;
 let pollTimer;
+let serverOffset = 0;
+const serverTime = () => Date.now() + serverOffset;
 
 function storageRead(store) {
   try {
@@ -153,7 +155,9 @@ async function poll() {
   }
 }
 function applyState(payload) {
-  const signature = JSON.stringify(payload.state);
+  const { serverNow, ...renderState } = payload.state;
+  if (Number.isFinite(serverNow)) serverOffset = serverNow - Date.now();
+  const signature = JSON.stringify(renderState);
   if (signature === stateSignature) return;
   const previous = state;
   state = payload.state;
@@ -215,7 +219,7 @@ function updateTurnTime() {
     betweenCycles ? state.nextAt : moveTimer ? state.moveDeadline : humanTurn ? state.turnAt + 60000 : null;
   timer.hidden = Boolean(state.paused || !Number.isFinite(deadline));
   if (timer.hidden) return;
-  const seconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+  const seconds = Math.max(0, Math.ceil((deadline - serverTime()) / 1000));
   const label = state.pending ? 'وقت الرد' : betweenCycles ? 'الدورة التالية' : moveTimer ? 'وقت الحركة' : 'وقت الدور';
   byId('turn-time-label').textContent = label;
   byId('turn-time').textContent = seconds === 0 ?
@@ -229,12 +233,12 @@ function updateTurnTime() {
 }
 function updateReaction() {
   const notice = byId('reaction-notice');
-  if (notice && state?.reaction && Date.now() - state.reaction.at >= reactionLifetime) notice.textContent = '';
+  if (notice && state?.reaction && serverTime() - state.reaction.at >= reactionLifetime) notice.textContent = '';
 }
 function reactionMarkup(changed) {
   const reaction = state.reaction;
   const value = reaction && Object.hasOwn(emotes, reaction.reaction) ? emotes[reaction.reaction] : null;
-  const visible = value && Date.now() - reaction.at < reactionLifetime;
+  const visible = value && serverTime() - reaction.at < reactionLifetime;
   const buttons = state.canReact ? '<div class="reaction-buttons" role="group" aria-label="تفاعل مع الطاولة">' +
     Object.entries(emotes).map(([name, emote]) =>
       '<button type="button" class="utility" data-emote="' + name + '"><span aria-hidden="true">' + emote.icon +
