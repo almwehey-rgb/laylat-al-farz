@@ -244,6 +244,34 @@ function reactionMarkup(changed) {
     '<p id="reaction-notice" class="reaction-notice' + (changed && visible ? ' reaction-arrival' : '') + '" role="status">' +
     (visible ? value.icon + ' ' + escape(reaction.name) + ' · ' + value.label : '') + '</p></div>';
 }
+function pendingHint(isJudge, canReply) {
+  if (!state.pending) return '';
+  if (isJudge) return 'تابع الخيارات والردود. تقدر توقف اللعب قبل تصحيح آخر إجراء.';
+  const instructions = {
+    response: 'الأمر معلّق حتى حسم سلسلة الردود. مرّر إذا ما تبي ترد، أو اختر كرت رد صالح.',
+    swap: 'الشريك يختار منطقة ويقبل البدل أو يرفضه. التدخل متاح قبل اعتماد القبول.',
+    redirect: 'اختر شريكًا جديدًا للبدل من الخيارات، أو تنازل عن العرض.',
+    vote: 'صوّت مع الطرد أو ضده. يلزم أكثر من نصف المرشحين الموجودين؛ التعادل يبقي المرشح.',
+    steal: 'اختر المنطقة المفتوحة التي تبي تأخذها مع الكروت الموجودة عليها.',
+    burnCard: 'اختر موقع كرت مقلوب من يد المستهدف. ما تظهر لك هوية الكرت.',
+    burnVotes: 'حدد أصواتًا تبلغ المطلوب أو أكثر. إذا المتاح أقل، حدد المتاح كله. الدبل ما يغيّر قيمة الكرت المطلوب حرقه.',
+    pay: 'سلّم أصواتًا تبلغ 100 أو أكثر، أو المتاح كله إذا أقل. المناطق المحمية تدخل في الدفع، والقيمة قبل الدبل.',
+    allocate: 'اختر منطقة مفتوحة فيها خانة فاضية لوضع الصوت المستلم.',
+  };
+  const fallbacks = {
+    response: 'عند انتهاء الوقت يعتمد الحكم الآلي آخر وضع للسلسلة.',
+    swap: 'إذا انتهى الوقت بدون قبول، ينتهي العرض.',
+    redirect: 'إذا انتهى الوقت بدون اختيار، ينتهي العرض.',
+    vote: 'إذا انتهى الوقت، يُحسب التصويت المسجّل؛ عدم الرد امتناع.',
+    steal: 'إذا انتهى الوقت، يختار التطبيق أول منطقة متاحة.',
+    burnCard: 'إذا انتهى الوقت، يختار التطبيق أول موقع متاح.',
+    burnVotes: 'إذا انتهى الوقت، يختار التطبيق الكروت الأعلى قيمة حتى يبلغ المطلوب، أو المتاح كله إذا أقل.',
+    pay: 'إذا انتهى الوقت، يختار التطبيق الكروت الأعلى قيمة حتى يبلغ المطلوب، أو المتاح كله إذا أقل.',
+    allocate: 'إذا انتهى الوقت، يضع التطبيق الصوت في أول خانة متاحة.',
+  };
+  const instruction = canReply ? instructions[state.pending.kind] : 'بانتظار قرار المرشح المعني. تابع العدّاد والنتيجة على الطاولة.';
+  return [instruction, state.mode === 'auto' ? fallbacks[state.pending.kind] : 'الحكم البشري يدير حسم الإجراء.'].filter(Boolean).join(' ');
+}
 function actionHub({ event, turnChanged, pending, active, otherChoices, isJudge, isHost, lobby, lastCard, cardChanged, boardChanged }) {
   if (!event && !otherChoices.length && !active) return '';
   const onTurn = active?.id === state.me && !pending && !state.paused && state.phase === 'playing';
@@ -258,8 +286,8 @@ function actionHub({ event, turnChanged, pending, active, otherChoices, isJudge,
   let hint = '';
   if (lobby && (isJudge || isHost)) hint = 'شارك الكود، رتّب المقاعد بعد انضمام 3 مرشحين على الأقل، ثم ابدأ المباراة.';
   else if (lobby) hint = 'اختر المناطق إذا تبي، وانتظر المضيف يبدأ المباراة.';
-  else if (canReply && !isJudge) hint = 'اختر ردّك من الخيارات أو كرت الرد من يدك.';
-  else if (pending && !isJudge) hint = 'بانتظار رد المرشحين المعنيين.';
+  else if (state.paused) hint = isJudge ? 'اللعب متوقف. راجع وصف آخر إجراء قبل التراجع، ثم استأنف اللعب.' : 'انتظر الحكم يستأنف اللعب. الخيارات القديمة تتحدث تلقائيًا بعد التصحيح.';
+  else if (pending) hint = pendingHint(isJudge, canReply);
   else if (onTurn && playChoices) hint = 'اختر كرتًا من يدك، حدّد الهدف وأكّد، ثم أنهِ دورك.';
   else if (onTurn) hint = 'تقدر تنهي دورك أو تستخدم أحد الخيارات المتاحة.';
   else if (state.phase === 'intermission') hint = 'راجع نتيجة الدورة تحت الطاولة.';
@@ -272,7 +300,8 @@ function actionHub({ event, turnChanged, pending, active, otherChoices, isJudge,
     '<progress id="turn-time-progress" max="60" value="0"></progress></div>' +
     (event && event !== heading ? '<p class="action-notice' + (boardChanged ? ' board-arrival' : '') +
       '" role="status">' + escape(event) + '</p>' : '') +
-    (hint ? '<p class="action-hint">' + hint + '</p>' : '') +
+    (hint ? '<p class="action-hint">' + escape(hint) + '</p>' : '') +
+    (!lobby ? '<details id="quick-help"><summary>كيف ألعب؟</summary><p class="muted-copy">هدفك تجمع أعلى مجموع أصوات عبر الدورات. في دورك تسحب كرتين تلقائيًا وعندك 3 حركات: العب كرتًا، أو انقل أو احرق صوتًا من مناطقك المفتوحة. كل منطقة تحمل 4 كروت أصوات. تقدر تنهي دورك مبكرًا.</p><p class="muted-copy">الحركة إجراء واحد، والدور فرصتك في اللعب، والدورة تستمر إلى نفاد البنك أو أمر نهاية صالح. عدد الدورات يساوي عدد المرشحين. <a href="/guide.html">شرح القرارات والكروت والفرز</a></p></details>' : '') +
     (lastCard && !lobby ? '<div class="last-play' + (cardChanged ? ' play-arrival' : '') +
       '"><span>آخر كرت في الساحة</span><strong>' + escape(cardText(lastCard)) + '</strong></div>' : '') +
     (essential.length ? '<div class="controls choice-list">' + essential.map(choice => choiceButton(choice)).join('') + '</div>' : '') +
@@ -392,10 +421,23 @@ function openChoice(choice) {
       field.options.map((option, index) => '<option value="' + index + '">' + escape(option.label) + '</option>').join('') +
       '</select></label>';
   }).join('');
-  byId('action-fields').innerHTML = (choice.description ? '<p class="muted-copy">' + escape(choice.description) + '</p>' : '') + fields;
+  const totals = ['pay', 'burnVotes'].includes(choice.type) ? '<p id="selection-total" class="muted-copy" role="status">المجموع المحدد 0 صوت. اختر الأصوات ثم أكّد.</p>' : '';
+  byId('action-fields').innerHTML = (choice.description ? '<p class="muted-copy">' + escape(choice.description) + '</p>' : '') + fields + totals;
   byId('apply-action').hidden = false;
   byId('cancel-action').textContent = 'إلغاء';
   if (!modal.open) modal.showModal();
+}
+function updateSelectionTotal() {
+  const total = byId('selection-total');
+  if (!total || !chosen) return;
+  let sum = 0;
+  let count = 0;
+  for (const input of byId('action-fields').querySelectorAll('input:checked')) {
+    const option = chosen.fields?.[Number(input.name)]?.options?.[Number(input.value)];
+    const value = option?.label?.match(/ · (\d+)$/);
+    if (value) { sum += Number(value[1]); count++; }
+  }
+  total.textContent = 'المجموع المحدد ' + digits(sum) + ' صوت من ' + digits(count) + ' كروت. القيمة قبل الدبل.';
 }
 function showCard(cardId) {
   const card = state.hand.find(card => String(card.id) === cardId);
@@ -489,6 +531,9 @@ async function quickAction(action) {
     applyState(payload);
   } catch (error) {
     status(error.status ? error.message : 'تعذّر إرسال الحركة. جرّب مرة ثانية.', 'error');
+    if ([409, 422].includes(error.status)) {
+      try { applyState(await request('get', session)); } catch { /* Keep the last confirmed table until reconnect. */ }
+    }
   } finally {
     busy(false);
     schedulePoll();
@@ -564,9 +609,13 @@ byId('action-form').addEventListener('submit', async event => {
     status();
     applyState(payload);
   } catch (error) {
+    if ([409, 422].includes(error.status)) {
+      try { applyState(await request('get', session)); } catch { /* Polling will recover the current table. */ }
+    }
     const feedback = byId('action-error');
     feedback.hidden = false;
     feedback.textContent = error.status ? error.message : 'تعذّر تأكيد الحركة. جرّب مرة ثانية.';
+    if (!modal.open) status(feedback.textContent, 'error');
   } finally {
     busy(false);
     byId('apply-action').disabled = false;
@@ -582,6 +631,7 @@ byId('action-dialog').addEventListener('close', () => {
 byId('cancel-action').onclick = () => byId('action-dialog').close();
 byId('room').onclick = roomClick;
 byId('action-fields').onclick = roomClick;
+byId('action-fields').addEventListener('change', updateSelectionTotal);
 byId('home').onclick = () => { if (!locked) { status(); showEntry(); } };
 
 const invitation = new URL(location.href).searchParams.get('room');
@@ -593,3 +643,7 @@ if (invitation) byId('room-code').value = invitation.toUpperCase().slice(0, 10);
 const activeSeat = storageRead(sessionStorage) || storageRead(localStorage);
 if (activeSeat && (!invitation || activeSeat.code === invitation.toUpperCase())) reconnect(activeSeat);
 else showEntry();
+
+globalThis.addEventListener?.('online', () => { if (session && !locked) poll(); });
+document.addEventListener?.('visibilitychange', () => { if (!document.hidden && session && !locked) poll(); });
+

@@ -73,16 +73,21 @@ function createHandler(store = storage) {
         } else {
           actor = members.find(player => player.id === id);
           if (!actor) throw problem(401, 'جلسة دخولك غير صالحة.');
+          let normalized = engine.normalize(state);
           const concurrentAid = taggedResponse && retryGameRevision !== undefined && gameRevision === retryGameRevision + 1;
           if (retryGameRevision !== undefined && retryGameRevision !== gameRevision && !concurrentAid)
             throw problem(409, 'تغيّرت حالة الغرفة. حدّث الطاولة وجرّب الحركة مرة ثانية.');
           if (engine.tick(state)) {
             state.gameRevision = gameRevision + 1;
             if (!await store('write', code, record.revision, state)) continue;
+            normalized = false;
             if (emote) continue;
             if (op === 'act') throw problem(409, 'انتهت المهلة. حدّث الطاولة وجرّب الحركة مرة ثانية.');
           }
-          if (op === 'get') return res.status(200).json({ code, state: engine.view(state, actor) });
+          if (op === 'get') {
+            if (normalized && !await store('write', code, record.revision, state)) continue;
+            return res.status(200).json({ code, state: engine.view(state, actor) });
+          }
           if (!action || typeof action !== 'object' || Array.isArray(action)) throw problem(400, 'الحركة غير صالحة.');
           if (concurrentAid) {
             if (!engine.burnSimultaneousAid(state, actor, action))
@@ -113,3 +118,4 @@ function createHandler(store = storage) {
 
 module.exports = createHandler();
 module.exports.createHandler = createHandler;
+
