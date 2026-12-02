@@ -1,4 +1,7 @@
-<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>انتخابات</title>
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>تدريب فردي · انتخابات</title>
 <style>
 :root {
   color-scheme: light;
@@ -234,9 +237,60 @@ dialog h2 { margin: 0; padding: 16px 18px; background: var(--navy); color: white
 .card:focus-visible { outline-offset: 2px; }
 @media (min-width: 520px) { .card { min-height: 160px; } }
 </style>
+<link rel="stylesheet" href="/fonts.css">
+<link rel="stylesheet" href="/luxury.css">
+<link rel="icon" href="/brand-mark.svg" type="image/svg+xml">
+<style>
+.solo-view { font-family: "Tajawal", "Segoe UI", Tahoma, Arial, sans-serif; }
+.solo-view .brand-icon img { display: block; width: 100%; height: 100%; }
+.solo-view .header-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; }
+.solo-view main { max-width: 1000px; }
+.solo-view .table {
+  position: relative;
+  padding: 19px;
+  color: #f4f0e5;
+  border: 1px solid #6b7861;
+  border-radius: 22px;
+  background:
+    repeating-linear-gradient(38deg, #ffffff02 0 1px, transparent 1px 4px),
+    radial-gradient(ellipse at 50% 10%, #245f52, #123e38 60%, #0b2a2b);
+  box-shadow: inset 0 0 0 5px #071b2735, inset 0 0 0 6px #d3b87726, 0 14px 28px #00000024;
+}
+.solo-view .table .bar { border-bottom-color: #c8c6a940; }
+.solo-view .seats { margin-block: 14px; }
+.solo-view .seat { grid-template-columns: minmax(0, 1fr); min-height: 86px; }
+.solo-view .seat > * { grid-column: 1 / -1; }
+.solo-view .table .section-title h2 { color: #f3e7c6; }
+.solo-view .table .section-title small { color: #bdd0c7; }
+.solo-view .event {
+  min-height: 48px;
+  margin-block: 14px;
+  color: #eee3c4;
+  background: #071f2866;
+  border: 1px solid #98a78259;
+  border-radius: 9px;
+}
+.solo-view .event.success { color: #164c42; background: #edf4e5; border-color: #a8b993; }
+.solo-view .event.notice { color: #514127; background: #f2e4bc; border-color: #c2a66d; }
+.solo-view .footnote { color: #556174; line-height: 1.8; }
+.solo-view .footer { padding-top: 3px; }
+.solo-view .footer .utility { min-width: 110px; }
+.solo-view #details { padding: 18px 20px 10px; }
+.solo-view #choices { padding: 10px 20px 20px; }
+@media (max-width: 600px) {
+  .solo-view .header-inner { align-items: flex-start; }
+  .solo-view .header-actions { max-width: 130px; gap: 5px; }
+  .solo-view .header .utility { min-height: 44px; }
+  .solo-view .table { padding: 15px 12px; border-radius: 18px; }
+  .solo-view .seat { padding: 8px; }
+  .solo-view .table .section-title small { font-size: 10px; }
+}
+</style>
+</head>
+<body class="solo-view">
 <header class="header"><div class="header-inner">
-  <div class="brand"><span class="brand-icon" aria-hidden="true">✓</span><div><small>لعبة الانتخابات · ديمو فردي</small><h1>انتخابات</h1></div></div>
-  <button id="help" class="utility">طريقة اللعب</button>
+  <div class="brand"><span class="brand-icon" aria-hidden="true"><img src="/brand-mark.svg" alt=""></span><div><small>تدريب فردي</small><h1>انتخابات</h1></div></div>
+  <nav class="header-actions" aria-label="روابط التدريب"><button id="help" class="utility">طريقة اللعب</button><a class="utility" href="/">اللعب الجماعي</a></nav>
 </div></header>
 <main>
   <section class="table" aria-label="طاولة الانتخابات">
@@ -396,4 +450,6 @@ function finish(){
 $('end').onclick=end;$('restart').onclick=()=>dialog('إعادة المباراة','تبدأ دورة جديدة وتُمسح نتيجة الدورة الحالية.',[['إعادة',start],['رجوع',()=>{}]]);
 $('help').onclick=()=>dialog('طريقة اللعب','عندك ثلاث حركات في كل دور. اضغط كرتًا ثم اختر الهدف. كل منطقة تحمل أربع كروت أصوات. البدل يسجل مجموع المنطقتين لكل طرف ويقفلهما. تنتهي الدورة بعد آخر دور عند نفاد البنك.',[['رجوع للطاولة',()=>{}]]);
 start();
-</script></html>
+</script>
+</body>
+</html>

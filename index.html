@@ -1,4 +1,11 @@
-<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>انتخابات</title>
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#07182b">
+<meta name="description" content="انتخابات — طاولة الكروت، فنّ التحالف، ولحظة الفرز. العب مع ربعك في غرفة خاصة من 3 إلى 6 مرشحين.">
+<title>انتخابات · طاولة الكبار</title>
 <style>
 :root {
   color-scheme: light;
@@ -388,25 +395,37 @@ summary { cursor: pointer; padding: 8px 1px; font-weight: bold; font-size: 14px;
   .reaction-buttons { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 </style>
+<link rel="icon" href="/brand-mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/fonts.css">
+<link rel="stylesheet" href="/luxury.css">
+</head>
 <body>
 <header class="header"><div class="header-inner">
-  <div class="brand"><span class="brand-icon" aria-hidden="true">◆</span><div><small>اللعب الجماعي</small><h1>انتخابات</h1></div></div>
+  <div class="brand"><span class="brand-icon" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 37c10-4 14-14 16-28 6 8 11 11 17 12l-8 18c-5-4-9-6-15-6M13 38c7-6 11-14 14-24M18 40c5-6 9-13 11-21M24 42c3-7 6-12 8-18"/></svg></span><div><small>لعبة التحالف والقرار</small><h1>انتخابات</h1></div></div>
   <nav class="header-actions" aria-label="روابط اللعبة"><a class="utility" href="/guide.html">دليل اللعب</a><button id="home" class="utility" hidden>شاشة الدخول</button></nav>
 </div></header>
 <main>
   <p id="connection" class="connection" role="status" hidden></p>
   <section id="welcome" class="table welcome">
-    <div class="welcome-title"><h2>طاولة الانتخابات</h2><p>العب مع 3 إلى 6 مرشحين في غرفة خاصة.</p></div>
+    <div class="welcome-title">
+      <div class="welcome-copy"><span class="welcome-eyebrow">الطاولة لك. والقرار بيدك.</span><h2>كل كرت<br><em>يغيّر المعادلة.</em></h2><p>تحالف، دافع، واقلب موازين الطاولة.<br>جمّع أصواتك… والكلمة الأخيرة للفرز.</p><div class="welcome-facts"><span><bdi>3–6</bdi> مرشحين</span><span>غرفة خاصة</span><span>حكم تلقائي</span></div></div>
+      <div class="welcome-showcase" aria-hidden="true">
+        <div class="showcase-orbit"></div>
+        <div class="showcase-card showcase-card--back showcase-card--left"><span class="showcase-seal"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M8 37c10-4 14-14 16-28 6 8 11 11 17 12l-8 18c-5-4-9-6-15-6M13 38c7-6 11-14 14-24M18 40c5-6 9-13 11-21M24 42c3-7 6-12 8-18"/></svg></span><strong>انتخابات</strong><span class="showcase-foil">◆ ◆ ◆</span></div>
+        <div class="showcase-card showcase-card--back showcase-card--right"><span class="showcase-seal"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M8 37c10-4 14-14 16-28 6 8 11 11 17 12l-8 18c-5-4-9-6-15-6M13 38c7-6 11-14 14-24M18 40c5-6 9-13 11-21M24 42c3-7 6-12 8-18"/></svg></span><strong>انتخابات</strong><span class="showcase-foil">◆ ◆ ◆</span></div>
+        <div class="showcase-card showcase-card--front"><span class="showcase-corner">250</span><small>بطاقة اقتراع</small><span class="showcase-number">250</span><strong>أصوات</strong><span class="showcase-foil">◆ ◆ ◆</span></div>
+      </div>
+    </div>
     <form id="entry">
       <label>اسمك على الطاولة<input name="name" id="player-name" maxlength="24" autocomplete="nickname" required></label>
       <div class="entry-options">
         <div class="entry-card">
-          <h3>انضم إلى غرفة</h3>
+          <h3><span class="entry-step" aria-hidden="true">01</span> انضم إلى غرفة</h3>
           <label>كود الغرفة<input name="code" id="room-code" maxlength="10" dir="ltr" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="مثال ABC123"></label>
           <button type="submit" value="join" class="primary">ادخل كمرشح</button>
         </div>
         <div class="entry-card">
-          <h3>افتح غرفة جديدة</h3>
+          <h3><span class="entry-step" aria-hidden="true">02</span> افتح غرفة جديدة</h3>
           <fieldset class="mode-picker">
             <legend>طريقة التحكيم</legend>
             <label class="mode-option"><input type="radio" name="mode" value="auto" checked><span>حكم تلقائي<small>تلعب أنت كمرشح، والتطبيق يحسم الردود ويفرز النتائج.</small></span></label>
@@ -430,3 +449,4 @@ summary { cursor: pointer; padding: 8px 1px; font-weight: bold; font-size: 14px;
 </dialog>
 <script src="app.js" defer></script>
 </body></html>
+

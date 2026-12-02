@@ -12,6 +12,48 @@ const symbols = {
   reverse: '↶', swap: '⇄', exchange: '⇄', joker: '♛', extraDraw: '+2', extraMove: '+1',
   burn100: '✹', burn200: '✹', burn300: '✹',
 };
+const iconPaths = {
+  vote:'<path d="m16 7 14 7-6 12-14-7zM18 14l3 4 6-5M8 29h32v12H8zM13 29l4-6m18 6-4-6M20 34h8"/>',
+  rest:'<path d="M15 10v14m18-14v14M12 24h24v9H12zm3 9v8m18-8v8M15 15h18"/>',
+  swap:'<path d="M9 16h28l-7-7M39 32H11l7 7M37 16l-7 7M11 32l7-7"/>',
+  exchange:'<rect x="10" y="12" width="18" height="25" rx="3"/><path d="M20 8h15a3 3 0 0 1 3 3v21M15 24h8m-4-4 4 4-4 4"/>',
+  inspect:'<path d="M5 24s7-12 19-12 19 12 19 12-7 12-19 12S5 24 5 24Z"/><circle cx="24" cy="24" r="6"/>',
+  mute:'<path d="M19 16V9a5 5 0 0 1 10 0v13M16 28a11 11 0 0 0 19-8v-3M24 32v8m-7 0h14M8 8l32 32"/>',
+  steal:'<path d="M11 9h21v27H11zM16 15h11M16 21h7M25 40h15V25m-6 6 6-6 6 6"/>',
+  burn:'<path d="M25 5c3 11 11 11 11 23a12 12 0 0 1-24 0c0-6 3-10 6-14 0 7 2 8 4 9 4-5 5-10 3-18Z"/><path d="M23 27c-7 7-5 12 1 12s8-6-1-12Z"/>',
+  strip:'<path d="m24 5 15 6v12c0 10-15 19-15 19S9 33 9 23V11Z M16 24h16"/>',
+  confidence:'<circle cx="17" cy="13" r="5"/><circle cx="34" cy="17" r="4"/><path d="M6 31v-4a11 11 0 0 1 20-6M32 25h9v16H23V25h9Zm-5 8 4 4 6-7"/>',
+  restrict:'<rect x="11" y="20" width="26" height="21" rx="4"/><path d="M17 20v-7a7 7 0 0 1 14 0v7M24 28v5"/>',
+  fee:'<circle cx="24" cy="24" r="16"/><path d="M24 13v22M30 17H21a4 4 0 0 0 0 8h6a4 4 0 0 1 0 8h-9"/>',
+  breakSwap:'<path d="m17 8-7 7a8 8 0 0 0 11 11l4-4M31 40l7-7a8 8 0 0 0-11-11l-4 4M26 6l-3 7m17 9-7 1M8 26l7-1m7 17 3-7"/>',
+  redirectSwap:'<path d="M8 39v-7a12 12 0 0 1 12-12h19M30 11l9 9-9 9M8 8v5a9 9 0 0 0 9 9"/>',
+  cancel:'<path d="m24 5 15 6v12c0 10-15 19-15 19S9 33 9 23V11Z M18 18l12 12m0-12L18 30"/>',
+  aid:'<path d="m9 15 15-8 15 8v18l-15 8-15-8ZM24 16v16m-8-8h16"/>',
+  reverse:'<path d="M35 40V20a11 11 0 0 0-22 0v5M5 17l8 8 8-8"/>',
+  immunity:'<path d="m24 5 15 6v12c0 10-15 19-15 19S9 33 9 23V11Z M17 23l5 5 10-11"/>',
+  double:'<path d="m9 16 10 16M19 16 9 32M27 18c0-6 12-6 12 1 0 5-12 7-12 13h13"/>',
+  protect:'<path d="m24 5 17 19-17 19L7 24Z"/><rect x="18" y="21" width="12" height="11" rx="2"/><path d="M20 21v-3a4 4 0 0 1 8 0v3"/>',
+  secret:'<path d="M5 24s7-12 19-12 19 12 19 12-7 12-19 12S5 24 5 24Z"/><circle cx="24" cy="21" r="4"/><path d="m22 25-1 6h6l-1-6"/>',
+  resign:'<path d="M26 6H10v36h16M18 24h23m-7-7 7 7-7 7"/>',
+  extraDraw:'<rect x="8" y="12" width="22" height="30" rx="3"/><path d="M16 6h18a4 4 0 0 1 4 4v23M14 26h10m-5-5v10"/>',
+  extraMove:'<circle cx="24" cy="26" r="15"/><path d="M24 18v8l6 4M19 5h10M24 5v6m12-1 4 4"/>',
+  recover:'<rect x="14" y="17" width="24" height="26" rx="3"/><path d="M33 13a13 13 0 0 0-24 8M3 14l6 7 7-6M21 29h10m-5-5v10"/>',
+  count:'<path d="m17 5 16 8-7 14-16-8ZM19 14l3 4 6-4M8 29h32v13H8zM18 34h12"/>',
+  adjourn:'<path d="m16 6 17 17-8 8L8 14ZM25 31l14 14M8 40h18v5H8zM11 9l8-8m11 19 8-8"/>',
+  joker:'<path d="M8 37c10-4 14-14 16-28 6 8 11 11 17 12l-8 18c-5-4-9-6-15-6M13 38c7-6 11-14 14-24M18 40c5-6 9-13 11-21M24 42c3-7 6-12 8-18"/>',
+  clap:'<path d="M16 25V12m5 11V8m5 15V10m5 16V14M12 25l-3-6c-2-4-6-2-4 2l7 16c3 6 18 6 22-1l8-14c2-4-2-6-4-3l-7 10M33 7l3-4m3 9 5-2"/>',
+  wow:'<path d="m24 4 5 13 14-1-10 10 4 14-13-7-13 7 4-14L5 16l14 1Z"/><path d="M24 17v8m0 5h.01"/>',
+  gg:'<path d="m4 17 9-8 10 5 9-4 12 9-9 17-9 6-12-8ZM13 17l10 9c4 3 6 0 4-3l-5-5 5-2M14 34l5-6m3 12 4-5m5 3 3-6"/>',
+  thinking:'<path d="M9 12h30v22H21l-9 8v-8H9ZM17 22h.01M24 22h.01M31 22h.01"/>',
+};
+function iconSvg(key, className = '') {
+  const body = iconPaths[key] ?? iconPaths.vote;
+  return '<svg class="line-icon ' + className + '" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + body + '</svg>';
+}
+const cardFamily = key => ['cancel','aid','reverse','breakSwap','redirectSwap'].includes(key) ? 'reply' :
+  ['immunity','double','protect','secret','resign','extraDraw','extraMove','recover'].includes(key) ? 'self' :
+  ['count','adjourn'].includes(key) ? 'final' : key === 'joker' ? 'joker' : key === 'vote' ? 'vote' : 'attack';
+const familyLabels = {vote:'أصوات',reply:'بطاقة رد',self:'بطاقة ذاتية',final:'بطاقة نهاية',joker:'البشت',attack:'بطاقة أمر'};
 const emotes = {
   clap: { icon: '👏', label: 'تصفيق' },
   wow: { icon: '😮', label: 'مفاجأة' },
@@ -75,6 +117,7 @@ async function request(op, input) {
   return payload;
 }
 function showEntry() {
+  document.body.setAttribute('data-phase', 'welcome');
   clearTimeout(pollTimer);
   session = null;
   state = null;
@@ -176,7 +219,7 @@ function seat(player, turnChanged) {
     player.immunity ? 'حصانة ' + digits(player.immunity) : '',
     player.rest ? 'موقوف عن دوره' : '',
   ].filter(Boolean).join(' · ');
-  return '<article class="seat' + (active ? ' active' : '') + (active && turnChanged ? ' turn-arrival' : '') + '"><strong>' + escape(player.name) +
+  return '<article class="seat' + (active ? ' active' : '') + (active && turnChanged ? ' turn-arrival' : '') + '"><span class="seat-avatar" aria-hidden="true">' + escape(player.name.trim().slice(0,1)) + '</span><strong>' + escape(player.name) +
     '</strong><small>' + digits(player.handCount ?? 0) + ' كروت' + (status ? ' · ' + escape(status) : '') + '</small>' +
     (active ? '<span class="turn">' + (player.id === state.me ? 'دورك' : 'عليه الدور') + '</span>' : '') + '</article>';
 }
@@ -184,10 +227,11 @@ function regionMarkup(region, changed) {
   const votes = region.votes ?? [];
   const score = votes.reduce((sum, vote) => sum + vote, 0) * (region.double ? 2 : 1);
   const extras = [region.double ? '×2' : '', region.protected ? 'محمية' : ''].filter(Boolean).join(' · ');
-  return '<article class="region' + (region.locked ? ' locked' : '') + (changed ? ' region-arrival' : '') + '"><span>' + escape(region.name) +
-    '</span><b>' + digits(score) + '</b>' +
+  return '<article class="region' + (region.locked ? ' locked' : '') + (changed ? ' region-arrival' : '') + '"><span class="region-name">' + escape(region.name) +
+    '</span><b class="region-score">' + digits(score) + '</b>' +
     (votes.length ? '<small class="vote-values" dir="ltr">' + votes.map(digits).join(' · ') + '</small>' : '') +
-    '<small>' + (region.locked ? '🔒 مقفلة' : '<bdi>' + votes.length + '/4</bdi>') +
+    '<span class="region-slots" aria-hidden="true">' + Array.from({length:4},(_,i)=>'<i class="' + (i<votes.length?'filled':'') + '"></i>').join('') + '</span>' +
+    '<small>' + (region.locked ? 'مقفلة' : '<bdi>' + votes.length + '/4</bdi>') +
     (extras ? ' · ' + extras : '') + '</small></article>';
 }
 function regionGroup(player, changedRegions) {
@@ -201,12 +245,21 @@ function choiceButton(choice) {
 function cardMarkup(card, dealt, index) {
   const vote = card.value != null;
   const playable = choices.some(choice => choice.card === card.id);
-  const symbol = vote ? digits(card.value) : (symbols[card.key] ?? '◆');
-  return '<button type="button" class="card' + (vote ? ' vote' : '') + (playable ? '' : ' unavailable') + (dealt ? ' card-arrival' : '') +
+  const family = cardFamily(card.key);
+  const kind = familyLabels[family];
+  const symbol = vote ? digits(card.value) : iconSvg(card.key.startsWith('burn') && card.key !== 'burnCard' ? 'burn' : card.key === 'burnCard' ? 'burn' : card.key, 'card-emblem');
+  const corner = vote ? digits(card.value) : card.key === 'double' ? '×2' : card.key === 'extraDraw' ? '+2' : card.key === 'extraMove' ? '+1' : '◆';
+  return '<button type="button" class="card card--' + family + (vote ? ' vote' : '') + (playable ? '' : ' unavailable') + (dealt ? ' card-arrival' : '') +
     (selectedCard === String(card.id) ? ' selected' : '') + '" data-hand="' + escape(card.id) +
     '"' + (dealt ? ' style="--deal-delay:' + Math.min(index, 5) * 38 + 'ms"' : '') +
-    ' aria-haspopup="dialog"><small>' + (vote ? 'أصوات' : 'بطاقة أمر') + '</small><b>' + symbol +
-    '</b><strong>' + escape(vote ? 'أصوات' : card.name) + '</strong></button>';
+    ' aria-haspopup="dialog" aria-label="' + escape(cardText(card) + ' · ' + kind) + '"><span class="card-corner card-corner--top" aria-hidden="true">' + corner + '</span><small class="card-type">' + kind + '</small><b>' + symbol +
+    '</b><strong class="card-name">' + escape(vote ? 'أصوات' : card.name) + '</strong><span class="card-corner card-corner--bottom" aria-hidden="true">' + corner + '</span></button>';
+}
+function decisionPreview(card) {
+  if (!card) return '';
+  const family = cardFamily(card.key);
+  const key = card.key.startsWith('burn') ? 'burn' : card.key;
+  return '<div class="decision-card-preview"><span class="decision-icon decision-icon--' + family + '">' + iconSvg(key) + '</span><div class="decision-copy"><small>' + familyLabels[family] + '</small><strong>' + escape(cardText(card)) + '</strong></div></div>';
 }
 function updateTurnTime() {
   const timer = byId('action-clock');
@@ -241,12 +294,12 @@ function reactionMarkup(changed) {
   const visible = value && serverTime() - reaction.at < reactionLifetime;
   const buttons = state.canReact ? '<div class="reaction-buttons" role="group" aria-label="تفاعل مع الطاولة">' +
     Object.entries(emotes).map(([name, emote]) =>
-      '<button type="button" class="utility" data-emote="' + name + '"><span aria-hidden="true">' + emote.icon +
+      '<button type="button" class="utility" data-emote="' + name + '"><span aria-hidden="true">' + iconSvg(name) +
       '</span> ' + emote.label + '</button>').join('') + '</div>' : '';
   if (!buttons && !visible) return '';
   return '<div class="reaction-strip">' + buttons +
     '<p id="reaction-notice" class="reaction-notice' + (changed && visible ? ' reaction-arrival' : '') + '" role="status">' +
-    (visible ? value.icon + ' ' + escape(reaction.name) + ' · ' + value.label : '') + '</p></div>';
+    (visible ? iconSvg(reaction.reaction) + ' ' + escape(reaction.name) + ' · ' + value.label : '') + '</p></div>';
 }
 function pendingHint(isJudge, canReply) {
   if (!state.pending) return '';
@@ -331,6 +384,7 @@ function scoreSection(title, rows, highlight) {
     }).join('') + '</ol></section>';
 }
 function render(previous) {
+  document.body.setAttribute('data-phase', state.phase);
   const room = byId('room');
   const expanded = new Set([...room.querySelectorAll('details[open]')].map(item => item.id));
   choices = state.choices ?? [];
@@ -365,39 +419,45 @@ function render(previous) {
   const lobby = state.phase === 'lobby';
   const resultSections = (state.results ?? []).slice().reverse()
     .map(result => scoreSection('الدورة ' + digits(result.cycle), result.rows, false)).join('');
+  const finished = state.phase === 'finished';
   const ledger = scoreSection(state.phase === 'finished' ? 'النتيجة النهائية' : 'القيد التراكمي', state.ledger, state.phase === 'finished');
+  const history = finished && resultSections ? '<details id="cycle-results"><summary>نتائج الدورات · ' + digits(state.results.length) + '</summary>' + resultSections + '</details>' : resultSections;
+  const scorePanel = ledger || history ? '<section class="hand-panel results-overview">' + ledger + history + ledgerEntries(state.entries) + '</section>' : '';
   const reveal = state.inspection;
   const discard = state.discard ?? [];
   const lastCard = discard.at(-1);
   const cardChanged = Boolean(previous && lastCard && lastCard.id !== previous.discard?.at(-1)?.id);
   const lobbyTimer = lobby && autoJudge && Number.isFinite(state.moveDuration) ?
     '<span class="moves">مهلة كل حركة ' + digits(state.moveDuration) + ' ثانية</span>' : '';
-  room.innerHTML = '<section class="table" aria-label="طاولة الانتخابات"><div class="room-meta">' +
+  const winners = state.phase === 'finished' && state.ledger?.length ? state.ledger.filter(row=>row.score === Math.max(...state.ledger.map(row=>row.score))) : [];
+  const finale = state.phase === 'finished' ? '<section class="finale-hero" aria-label="إعلان نتيجة الانتخابات"><div class="finale-emblem">' + iconSvg('count') + '</div><span class="finale-eyebrow">الكلمة الأخيرة للصناديق</span><h2>' + (winners.length > 1 ? 'تعادل في الصدارة' : 'حُسمت الانتخابات') + '</h2><p>' + (winners.length ? winners.map(row=>escape(row.name)).join(' · ') + '</p><strong class="finale-score">' + digits(winners[0].score) + ' <small>صوت</small></strong>' : 'اكتمل الفرز وأُعلنت النتيجة.</p>') + '</section>' : '';
+  room.innerHTML = finale + (finished ? scorePanel : '') + '<section class="table" aria-label="طاولة الانتخابات"><div class="room-meta">' +
     '<span class="status-chip">الغرفة</span><strong class="code-chip" dir="ltr">' + escape(session.code) + '</strong>' +
     '<span class="status-chip">' + (autoJudge ? 'حكم تلقائي' : isJudge ? 'أنت الحكم' : 'الحكم ' + escape(state.judge?.name)) + '</span>' +
     (autoJudge && isHost ? '<span class="status-chip">أنت المضيف</span>' : '') +
     '<button type="button" class="utility" data-invite>نسخ الدعوة</button>' +
     '<button type="button" class="utility" data-invite-qr>رمز QR</button></div>' +
     '<div class="room-meta"><strong>' + escape(phaseLabels[state.phase]) + '</strong>' +
-    (lobby ? '<span class="bank">' + digits(players.length) + ' من 6 مرشحين</span>' + lobbyTimer :
+    (lobby ? '<span class="bank">' + digits(players.length) + ' من 6 مرشحين</span>' + lobbyTimer : finished ? '' :
       '<span class="bank">البنك ' + digits(state.deckCount ?? 0) + '</span><span class="moves">الحركات ' + digits(state.moves ?? 0) + '</span>') +
     '</div>' + (seating ? '<div class="seats">' + seating + '</div>' : '<p class="muted-copy">شارك الدعوة مع المرشحين.</p>') +
     reactionMarkup(newReaction) +
     '</section>' +
-    actionHub({ event, turnChanged, pending, active, otherChoices, isJudge, isHost, lobby, lastCard, cardChanged, boardChanged: changedRegions.size > 0 }) +
+    (!finished || otherChoices.length ? actionHub({ event, turnChanged, pending, active, otherChoices, isJudge, isHost, lobby, lastCard, cardChanged, boardChanged: changedRegions.size > 0 }) : '') +
     (me && !lobby && state.phase !== 'finished' ? '<section class="hand-panel"><div class="section-title"><h2>كروتك</h2><span class="moves">' +
       digits(hand.length) + '</span></div>' + (hand.length ? '<div class="hand">' + hand.map((card, index) =>
       cardMarkup(card, Boolean(previous && !knownCards.has(card.id)), index)).join('') + '</div>' :
       '<p class="muted-copy">ما عندك كروت في اليد.</p>') + '</section>' : '') +
     (!lobby || me?.regions?.length ? '<section class="hand-panel" aria-label="المناطق">' +
+    (finished ? '<details id="final-regions"><summary>مناطق المباراة</summary>' : '') +
     (me && (!lobby || me.regions?.length) ? regionGroup(me, changedRegions) : '') +
     (!lobby && players.some(player => player.id !== me?.id) ?
       '<details id="other-regions"><summary>' + (me ? 'مناطق المرشحين الآخرين' : 'مناطق المرشحين') + '</summary>' +
       players.filter(player => player.id !== me?.id).map(player => regionGroup(player, changedRegions)).join('') + '</details>' : '') +
-    '</section>' : '') +
+    (finished ? '</details>' : '') + '</section>' : '') +
     (reveal ? '<section class="hand-panel revealed"><h3>يد ' + escape(reveal.name) + '</h3><div class="discards">' +
       reveal.hand.map(card => '<span>' + escape(cardText(card)) + '</span>').join('') + '</div></section>' : '') +
-    (ledger || resultSections ? '<section class="hand-panel">' + ledger + resultSections + ledgerEntries(state.entries) + '</section>' : '') +
+    (!finished ? scorePanel : '') +
     (discard.length ? '<section class="hand-panel"><details id="discard"><summary>الساحة المكشوفة · ' + digits(discard.length) +
       '</summary><div class="discards">' + discard.slice().reverse().map(card => '<span>' + escape(cardText(card)) + '</span>').join('') +
       '</div></details></section>' : '');
@@ -426,7 +486,7 @@ function openChoice(choice) {
       '</select></label>';
   }).join('');
   const totals = ['pay', 'burnVotes'].includes(choice.type) ? '<p id="selection-total" class="muted-copy" role="status">المجموع المحدد 0 صوت. اختر الأصوات ثم أكّد.</p>' : '';
-  byId('action-fields').innerHTML = (choice.description ? '<p class="muted-copy">' + escape(choice.description) + '</p>' : '') + fields + totals;
+  byId('action-fields').innerHTML = decisionPreview(state.hand?.find(card=>card.id===choice.card)) + (choice.description ? '<p class="muted-copy">' + escape(choice.description) + '</p>' : '') + fields + totals;
   byId('apply-action').hidden = false;
   byId('cancel-action').textContent = 'إلغاء';
   if (!modal.open) modal.showModal();
@@ -455,7 +515,7 @@ function showCard(cardId) {
   byId('action-error').hidden = true;
   byId('apply-action').hidden = true;
   cardChoices = available;
-  byId('action-fields').innerHTML = (card.description ? '<p class="muted-copy">' + escape(card.description) + '</p>' : '') +
+  byId('action-fields').innerHTML = decisionPreview(card) + (card.description ? '<p class="muted-copy">' + escape(card.description) + '</p>' : '') +
     (available.length ? '<div class="controls">' + available.map((choice, index) =>
       '<button type="button" class="primary" data-card-choice="' + index + '">' + escape(choice.label) + '</button>').join('') +
       '</div>' : '<p class="muted-copy">ما تقدر تلعب هالكرت الحين.</p>');
@@ -478,6 +538,7 @@ async function invite() {
 async function showInvitationQr() {
   const url = invitationUrl();
   const dialog = document.createElement('dialog');
+  dialog.className = 'invite-qr';
   dialog.setAttribute('aria-labelledby', 'invite-qr-title');
   dialog.innerHTML = '<h2 id="invite-qr-title">دعوة الغرفة</h2>' +
     '<div style="display:grid;justify-items:center;gap:10px;padding:14px 16px">' +
@@ -650,4 +711,5 @@ else showEntry();
 
 globalThis.addEventListener?.('online', () => { if (session && !locked) poll(); });
 document.addEventListener?.('visibilitychange', () => { if (!document.hidden && session && !locked) poll(); });
+
 
