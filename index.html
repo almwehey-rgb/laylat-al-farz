@@ -402,7 +402,7 @@ summary { cursor: pointer; padding: 8px 1px; font-weight: bold; font-size: 14px;
 <body>
 <header class="header"><div class="header-inner">
   <div class="brand"><span class="brand-icon" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 37c10-4 14-14 16-28 6 8 11 11 17 12l-8 18c-5-4-9-6-15-6M13 38c7-6 11-14 14-24M18 40c5-6 9-13 11-21M24 42c3-7 6-12 8-18"/></svg></span><div><small>لعبة التحالف والقرار</small><h1>انتخابات</h1></div></div>
-  <nav class="header-actions" aria-label="روابط اللعبة"><a class="utility" href="/guide.html">دليل اللعب</a><button id="home" class="utility" hidden>شاشة الدخول</button></nav>
+  <nav class="header-actions" aria-label="روابط اللعبة"><button id="sound-toggle" class="utility sound-toggle" type="button" aria-label="تشغيل مؤثرات الصوت" aria-pressed="false" title="تشغيل مؤثرات الصوت"><span aria-hidden="true">♪</span></button><a class="utility" href="/guide.html">دليل اللعب</a><button id="home" class="utility" hidden>شاشة الدخول</button></nav>
 </div></header>
 <main>
   <p id="connection" class="connection" role="status" hidden></p>
@@ -439,6 +439,7 @@ summary { cursor: pointer; padding: 8px 1px; font-weight: bold; font-size: 14px;
   </section>
   <div id="room" hidden></div>
 </main>
+<div id="table-moment" class="table-moment" role="status" aria-live="polite" hidden></div>
 <dialog id="action-dialog" aria-labelledby="action-title">
   <h2 id="action-title"></h2>
   <form id="action-form">
@@ -447,6 +448,8 @@ summary { cursor: pointer; padding: 8px 1px; font-weight: bold; font-size: 14px;
     <div class="controls" id="action-controls"><button type="button" class="utility" id="cancel-action">إلغاء</button><button class="primary" id="apply-action" type="submit">تأكيد</button></div>
   </form>
 </dialog>
+<script src="ambience.js" defer></script>
 <script src="app.js" defer></script>
 </body></html>
+
 

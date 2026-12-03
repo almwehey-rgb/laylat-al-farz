@@ -45,6 +45,8 @@ const iconPaths = {
   wow:'<path d="m24 4 5 13 14-1-10 10 4 14-13-7-13 7 4-14L5 16l14 1Z"/><path d="M24 17v8m0 5h.01"/>',
   gg:'<path d="m4 17 9-8 10 5 9-4 12 9-9 17-9 6-12-8ZM13 17l10 9c4 3 6 0 4-3l-5-5 5-2M14 34l5-6m3 12 4-5m5 3 3-6"/>',
   thinking:'<path d="M9 12h30v22H21l-9 8v-8H9ZM17 22h.01M24 22h.01M31 22h.01"/>',
+  sound:'<path d="M9 19h8l12-9v28l-12-9H9ZM35 17a11 11 0 0 1 0 14m5-20a19 19 0 0 1 0 26"/>',
+  soundOff:'<path d="M9 19h8l12-9v28l-12-9H9ZM35 19l10 10m0-10L35 29"/>',
 };
 function iconSvg(key, className = '') {
   const body = iconPaths[key] ?? iconPaths.vote;
@@ -73,6 +75,49 @@ let locked = false;
 let pollTimer;
 let serverOffset = 0;
 const serverTime = () => Date.now() + serverOffset;
+let momentTimer;
+let lastMoment = '';
+const ambience = () => globalThis.ElectionAmbience;
+
+function updateSoundControl() {
+  const button = byId('sound-toggle');
+  if (!button) return;
+  const sound = ambience()?.status();
+  const active = Boolean(sound?.enabled && sound?.ready);
+  const label = active ? 'إيقاف مؤثرات الصوت' : 'تشغيل مؤثرات الصوت';
+  button.innerHTML = iconSvg(active ? 'sound' : 'soundOff');
+  button.setAttribute('aria-label', label);
+  button.setAttribute('aria-pressed', String(active));
+  button.title = sound?.supported === false ? 'مؤثرات الصوت غير متوفرة في هذا المتصفح' : label;
+  button.disabled = sound?.supported === false;
+}
+function showTableMoment(previous, next) {
+  if (!previous || document.hidden) return;
+  let title = '', detail = '', emblem = 'vote', key = '';
+  const latest = next.activity?.at(-1);
+  const fresh = latest && latest.id !== previous.activity?.at(-1)?.id;
+  if (next.phase === 'finished' && previous.phase !== 'finished') {
+    title = 'الصناديق قالت كلمتها'; detail = 'اكتمل الفرز. شوف النتيجة النهائية'; emblem = 'count'; key = 'final:' + next.cycle;
+  } else if (next.phase === 'intermission' && previous.phase !== 'intermission') {
+    title = 'حانت لحظة الفرز'; detail = 'اكتملت الدورة ' + digits(next.cycle); emblem = 'count'; key = 'count:' + next.cycle;
+  } else if (fresh && latest.kind === 'swap') {
+    title = 'تمّ البدل'; detail = latest.text; emblem = 'swap'; key = 'event:' + latest.id;
+  } else if (fresh && ['respond', 'response'].includes(latest.kind)) {
+    title = 'ردّ على الطاولة'; detail = latest.text; emblem = 'aid'; key = 'event:' + latest.id;
+  } else if (next.phase === 'playing' && !next.paused && next.turn === next.me &&
+      (previous.phase !== 'playing' || previous.turn !== next.turn || previous.cycle !== next.cycle)) {
+    title = 'دورك… القرار عندك'; detail = 'عندك ' + digits(next.moves ?? 3) + ' حركات. العبها صح'; emblem = 'extraDraw'; key = 'turn:' + next.cycle + ':' + next.turnAt;
+  }
+  if (!title || key === lastMoment) return;
+  const panel = byId('table-moment');
+  if (!panel) return;
+  lastMoment = key;
+  clearTimeout(momentTimer);
+  panel.innerHTML = '<span class="moment-emblem">' + iconSvg(emblem) + '</span><div><strong>' + escape(title) + '</strong><p>' + escape(detail) + '</p></div>' +
+    '<span class="moment-sparks" aria-hidden="true">' + Array.from({length:12},(_,i)=>'<i style="--spark:' + i + '"></i>').join('') + '</span>';
+  panel.hidden = false;
+  momentTimer = setTimeout(() => { panel.hidden = true; }, 2100);
+}
 
 function storageRead(store) {
   try {
@@ -117,6 +162,11 @@ async function request(op, input) {
   return payload;
 }
 function showEntry() {
+  clearTimeout(momentTimer);
+  lastMoment = '';
+  const moment = byId('table-moment');
+  if (moment) moment.hidden = true;
+  ambience()?.reset();
   document.body.setAttribute('data-phase', 'welcome');
   clearTimeout(pollTimer);
   session = null;
@@ -206,6 +256,8 @@ function applyState(payload) {
   state = payload.state;
   stateSignature = signature;
   render(previous);
+  ambience()?.onState(previous, state);
+  showTableMoment(previous, state);
 }
 function cardText(card) {
   return card.value == null ? card.name : digits(card.value) + ' صوت';
@@ -283,6 +335,14 @@ function updateTurnTime() {
   progress.value = seconds;
   progress.setAttribute('aria-label', label);
   timer.classList.toggle('expiring', seconds > 0 && seconds <= 5);
+  ambience()?.onClock(seconds, {deadline, ownTurn: state.phase === 'playing' && !state.paused &&
+    (state.pending ? choices.some(choice=>!['emote'].includes(choice.type)) : state.turn === state.me), pending: Boolean(state.pending)});
+}
+function activityMarkup(activity) {
+  if (!activity?.length) return '';
+  return '<section class="hand-panel activity-panel"><details id="table-activity"><summary>حكاية الطاولة <span>' + digits(activity.length) + ' أحداث أخيرة</span></summary><ol class="activity-list">' +
+    activity.slice().reverse().map(event=>'<li' + (event.corrected ? ' class="activity-corrected"' : '') + '><span class="activity-stamp">' + (event.cycle ? 'الدورة ' + digits(event.cycle) : 'التجهيز') + '</span><p>' + escape(event.text) +
+      (event.corrected ? ' <small>صحّحه الحكم</small>' : '') + '</p></li>').join('') + '</ol></details></section>';
 }
 function updateReaction() {
   const notice = byId('reaction-notice');
@@ -358,6 +418,7 @@ function actionHub({ event, turnChanged, pending, active, otherChoices, isJudge,
     (event && event !== heading ? '<p class="action-notice' + (boardChanged ? ' board-arrival' : '') +
       '" role="status">' + escape(event) + '</p>' : '') +
     (hint ? '<p class="action-hint">' + escape(hint) + '</p>' : '') +
+    (state.pending?.voteProgress ? '<p class="decision-progress" role="status">صوّت <bdi>' + digits(state.pending.voteProgress.cast) + ' / ' + digits(state.pending.voteProgress.eligible) + '</bdi> مرشحين</p>' : '') +
     (!lobby ? '<details id="quick-help"><summary>كيف ألعب؟</summary><p class="muted-copy">هدفك تجمع أعلى مجموع أصوات عبر الدورات. في دورك تسحب كرتين تلقائيًا وعندك 3 حركات: العب كرتًا، أو انقل أو احرق صوتًا من مناطقك المفتوحة. كل منطقة تحمل 4 كروت أصوات. تقدر تنهي دورك مبكرًا.</p><p class="muted-copy">الحركة إجراء واحد، والدور فرصتك في اللعب، والدورة تستمر إلى نفاد البنك أو أمر نهاية صالح. عدد الدورات يساوي عدد المرشحين. <a href="/guide.html">شرح القرارات والكروت والفرز</a></p></details>' : '') +
     (lastCard && !lobby ? '<div class="last-play' + (cardChanged ? ' play-arrival' : '') +
       '"><span>آخر كرت في الساحة</span><strong>' + escape(cardText(lastCard)) + '</strong></div>' : '') +
@@ -431,7 +492,8 @@ function render(previous) {
     '<span class="moves">مهلة كل حركة ' + digits(state.moveDuration) + ' ثانية</span>' : '';
   const winners = state.phase === 'finished' && state.ledger?.length ? state.ledger.filter(row=>row.score === Math.max(...state.ledger.map(row=>row.score))) : [];
   const finale = state.phase === 'finished' ? '<section class="finale-hero" aria-label="إعلان نتيجة الانتخابات"><div class="finale-emblem">' + iconSvg('count') + '</div><span class="finale-eyebrow">الكلمة الأخيرة للصناديق</span><h2>' + (winners.length > 1 ? 'تعادل في الصدارة' : 'حُسمت الانتخابات') + '</h2><p>' + (winners.length ? winners.map(row=>escape(row.name)).join(' · ') + '</p><strong class="finale-score">' + digits(winners[0].score) + ' <small>صوت</small></strong>' : 'اكتمل الفرز وأُعلنت النتيجة.</p>') + '</section>' : '';
-  room.innerHTML = finale + (finished ? scorePanel : '') + '<section class="table" aria-label="طاولة الانتخابات"><div class="room-meta">' +
+  const previousMatch = lobby && state.previousMatch?.rows?.length ? '<section class="hand-panel previous-match"><details id="previous-match"><summary>نتيجة المباراة السابقة</summary>' + scoreSection('آخر فرز نهائي',state.previousMatch.rows,true) + '</details></section>' : '';
+  room.innerHTML = finale + (finished ? scorePanel : '') + previousMatch + '<section class="table" aria-label="طاولة الانتخابات"><div class="room-meta">' +
     '<span class="status-chip">الغرفة</span><strong class="code-chip" dir="ltr">' + escape(session.code) + '</strong>' +
     '<span class="status-chip">' + (autoJudge ? 'حكم تلقائي' : isJudge ? 'أنت الحكم' : 'الحكم ' + escape(state.judge?.name)) + '</span>' +
     (autoJudge && isHost ? '<span class="status-chip">أنت المضيف</span>' : '') +
@@ -444,6 +506,7 @@ function render(previous) {
     reactionMarkup(newReaction) +
     '</section>' +
     (!finished || otherChoices.length ? actionHub({ event, turnChanged, pending, active, otherChoices, isJudge, isHost, lobby, lastCard, cardChanged, boardChanged: changedRegions.size > 0 }) : '') +
+    activityMarkup(state.activity) +
     (me && !lobby && state.phase !== 'finished' ? '<section class="hand-panel"><div class="section-title"><h2>كروتك</h2><span class="moves">' +
       digits(hand.length) + '</span></div>' + (hand.length ? '<div class="hand">' + hand.map((card, index) =>
       cardMarkup(card, Boolean(previous && !knownCards.has(card.id)), index)).join('') + '</div>' :
@@ -697,6 +760,11 @@ byId('cancel-action').onclick = () => byId('action-dialog').close();
 byId('room').onclick = roomClick;
 byId('action-fields').onclick = roomClick;
 byId('action-fields').addEventListener('change', updateSelectionTotal);
+if (byId('sound-toggle')) byId('sound-toggle').onclick = async () => {
+  const sound = await ambience()?.toggle();
+  updateSoundControl();
+  if (sound?.error) status(sound.error, 'error');
+};
 byId('home').onclick = () => { if (!locked) { status(); showEntry(); } };
 
 const invitation = new URL(location.href).searchParams.get('room');
@@ -708,8 +776,11 @@ if (invitation) byId('room-code').value = invitation.toUpperCase().slice(0, 10);
 const activeSeat = storageRead(sessionStorage) || storageRead(localStorage);
 if (activeSeat && (!invitation || activeSeat.code === invitation.toUpperCase())) reconnect(activeSeat);
 else showEntry();
+updateSoundControl();
+globalThis.addEventListener?.('electionambiencechange', updateSoundControl);
 
 globalThis.addEventListener?.('online', () => { if (session && !locked) poll(); });
 document.addEventListener?.('visibilitychange', () => { if (!document.hidden && session && !locked) poll(); });
+
 
 
