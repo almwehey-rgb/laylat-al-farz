@@ -3,6 +3,8 @@ const engine = require('../lib/engine.cjs');
 const alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const hash = token => createHash('sha256').update(token).digest('hex');
 const problem = (status, message) => Object.assign(new Error(message), { status });
+const canonical = value => Array.isArray(value) ? value.map(canonical) : value && typeof value === 'object'
+  ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])])) : value;
 
 async function storage(operation, code, revision = null, state = null) {
   const { ROOM_DB_URL, ROOM_DB_KEY, ROOM_DB_SECRET } = process.env;
@@ -31,6 +33,12 @@ function createHandler(store = storage) {
       if (!input || typeof input !== 'object' || Array.isArray(input)) throw problem(400, 'الطلب غير صالح.');
       const { op, action } = input;
       if (!['create', 'join', 'get', 'act'].includes(op)) throw problem(400, 'الطلب غير صالح.');
+      if (op === 'act' && (!action || typeof action !== 'object' || Array.isArray(action))) throw problem(400, 'الحركة غير صالحة.');
+      if (op === 'act' && input.requestId !== undefined &&
+          (typeof input.requestId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.requestId)))
+        throw problem(400, 'معرّف تأكيد الحركة غير صالح.');
+      const requestId = op === 'act' ? input.requestId?.toLowerCase() : undefined;
+      const fingerprint = requestId ? hash(JSON.stringify(canonical(action))) : undefined;
       const name = typeof input.name === 'string' ? input.name.trim() : '';
       if ((op === 'create' || op === 'join') && (!name || name.length > 24)) throw problem(400, 'اكتب اسمًا من 1 إلى 24 حرفًا.');
       const token = op === 'create' || op === 'join' ? randomBytes(32).toString('hex') : input.token;
@@ -44,6 +52,7 @@ function createHandler(store = storage) {
           ? { phase: 'lobby', mode, judge: { id: 'auto', name: 'الحكم الآلي', role: 'judge', auto: true },
               host: { id, name }, players: [actor] }
           : { phase: 'lobby', mode, judge: actor, players: [] };
+        engine.normalize(state);
         for (let attempt = 0; attempt < 5; attempt++) {
           const code = Array.from({length: 6}, () => alphabet[randomInt(alphabet.length)]).join('');
           if (await store('create', code, null, state)) return res.status(201).json({ code, token, state: engine.view(state, actor) });
@@ -74,17 +83,20 @@ function createHandler(store = storage) {
           actor = members.find(player => player.id === id);
           if (!actor) throw problem(401, 'جلسة دخولك غير صالحة.');
           let normalized = engine.normalize(state);
+          const receipt = requestId && state.actionReceipts?.find(item => item.actor === id && item.id === requestId);
+          if (receipt && receipt.fingerprint !== fingerprint) throw problem(409, 'هذا التأكيد مستخدم لحركة مختلفة. حدّث الطاولة.');
           const concurrentAid = taggedResponse && retryGameRevision !== undefined && gameRevision === retryGameRevision + 1;
-          if (retryGameRevision !== undefined && retryGameRevision !== gameRevision && !concurrentAid)
+          if (!receipt && retryGameRevision !== undefined && retryGameRevision !== gameRevision && !concurrentAid)
             throw problem(409, 'تغيّرت حالة الغرفة. حدّث الطاولة وجرّب الحركة مرة ثانية.');
           if (engine.tick(state)) {
             state.gameRevision = gameRevision + 1;
             if (!await store('write', code, record.revision, state)) continue;
             normalized = false;
+            if (receipt) return res.status(200).json({ code, state: engine.view(state, actor) });
             if (emote) continue;
             if (op === 'act') throw problem(409, 'انتهت المهلة. حدّث الطاولة وجرّب الحركة مرة ثانية.');
           }
-          if (op === 'get') {
+          if (op === 'get' || receipt) {
             if (normalized && !await store('write', code, record.revision, state)) continue;
             return res.status(200).json({ code, state: engine.view(state, actor) });
           }
@@ -100,6 +112,8 @@ function createHandler(store = storage) {
               throw problem(422, error.message);
             }
           }
+          if (requestId) state.actionReceipts = [...(state.actionReceipts ?? []),
+            { id: requestId, actor: id, fingerprint, at: Date.now() }].slice(-64);
         }
         if (!emote) state.gameRevision = gameRevision + 1;
         if (await store('write', code, record.revision, state)) {
@@ -118,4 +132,5 @@ function createHandler(store = storage) {
 
 module.exports = createHandler();
 module.exports.createHandler = createHandler;
+
 

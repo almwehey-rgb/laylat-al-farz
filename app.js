@@ -67,11 +67,13 @@ const reactionLifetime = 5000;
 let session = null;
 let state = null;
 let chosen = null;
+let chosenRequestId = null;
 let cardChoices = [];
 let selectedCard = null;
 let stateSignature = '';
 let choices = [];
 let locked = false;
+let needsReconcile = false;
 let pollTimer;
 let serverOffset = 0;
 const serverTime = () => Date.now() + serverOffset;
@@ -145,6 +147,34 @@ function busy(value) {
   locked = value;
   document.body.setAttribute('aria-busy', String(value));
 }
+function actionRequestId() {
+  if (typeof globalThis.crypto?.randomUUID === 'function') return globalThis.crypto.randomUUID();
+  if (typeof globalThis.crypto?.getRandomValues !== 'function') {
+    throw new Error('تعذّر تجهيز تأكيد آمن للحركة. جرّب متصفحًا حديثًا.');
+  }
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+}
+async function reconcileUnknownAction(credentials) {
+  needsReconcile = true;
+  if (byId('action-dialog').open) byId('action-dialog').close();
+  status('تعذّر تأكيد وصول النتيجة. جاري تحديث الطاولة…');
+  try {
+    const payload = await request('get', credentials);
+    if (session !== credentials) return;
+    applyState(payload);
+    needsReconcile = false;
+    delete byId('connection').dataset.network;
+    status('تم تحديث الطاولة. راجع الحالة قبل الحركة التالية.', 'ok');
+  } catch {
+    if (session !== credentials) return;
+    byId('connection').dataset.network = '1';
+    status('تعذّر تحديث الطاولة. جاري إعادة الاتصال قبل الحركة التالية.', 'error');
+  }
+}
 async function request(op, input) {
   const response = await fetch('/api/room', {
     method: 'POST',
@@ -174,6 +204,8 @@ function showEntry() {
   state = null;
   stateSignature = '';
   chosen = null;
+  chosenRequestId = null;
+  needsReconcile = false;
   cardChoices = [];
   selectedCard = null;
   if (byId('action-dialog').open) byId('action-dialog').close();
@@ -192,6 +224,7 @@ function showEntry() {
 }
 function enter(credentials, payload) {
   session = credentials;
+  needsReconcile = false;
   persist(sessionStorage, credentials);
   persist(localStorage, credentials);
   byId('welcome').hidden = true;
@@ -235,11 +268,13 @@ async function poll() {
   try {
     const payload = await request('get', credentials);
     if (session !== credentials || locked || signature !== stateSignature) return;
-    if (byId('connection').classList.contains('error') && byId('connection').dataset.network) {
-      status('تم الاتصال بالغرفة.', 'ok');
+    const recovered = needsReconcile;
+    applyState(payload);
+    needsReconcile = false;
+    if (recovered || (byId('connection').classList.contains('error') && byId('connection').dataset.network)) {
+      status(recovered ? 'تم تحديث الطاولة. تقدر تكمل اللعب.' : 'تم الاتصال بالغرفة.', 'ok');
       delete byId('connection').dataset.network;
     }
-    applyState(payload);
   } catch (error) {
     if (session !== credentials) return;
     status(error.status ? error.message : 'انقطع الاتصال. جاري المحاولة…', 'error');
@@ -542,6 +577,13 @@ function render(previous) {
   if ((chosen && !stillAvailable(chosen)) || cardChoices.some(choice => !stillAvailable(choice))) byId('action-dialog').close();
 }
 function openChoice(choice) {
+  if (needsReconcile) return;
+  try {
+    chosenRequestId = actionRequestId();
+  } catch (error) {
+    status(error.message, 'error');
+    return;
+  }
   const modal = byId('action-dialog');
   chosen = choice;
   byId('action-title').textContent = choice.label;
@@ -583,6 +625,7 @@ function showCard(cardId) {
   const available = choices.filter(choice => String(choice.card) === cardId);
   if (available.length === 1) return openChoice(available[0]);
   chosen = null;
+  chosenRequestId = null;
   byId('action-title').textContent = card.name;
   byId('action-error').hidden = true;
   byId('apply-action').hidden = true;
@@ -661,14 +704,26 @@ async function showInvitationQr() {
   }
 }
 async function quickAction(action) {
-  if (locked || !session) return;
+  if (locked || needsReconcile || !session) return;
+  let requestId;
+  try {
+    requestId = actionRequestId();
+  } catch (error) {
+    status(error.message, 'error');
+    return;
+  }
+  const credentials = session;
   busy(true);
   try {
-    const payload = await request('act', { ...session, action });
+    const payload = await request('act', { ...credentials, action, requestId });
     applyState(payload);
   } catch (error) {
-    status(error.status ? error.message : 'تعذّر إرسال الحركة. جرّب مرة ثانية.', 'error');
-    if ([409, 422].includes(error.status)) {
+    if (!error.status || error.status >= 500) {
+      await reconcileUnknownAction(credentials);
+    } else {
+      status(error.message, 'error');
+    }
+    if ([409, 422].includes(error.status) && session === credentials) {
       try { applyState(await request('get', session)); } catch { /* Keep the last confirmed table until reconnect. */ }
     }
   } finally {
@@ -682,6 +737,7 @@ function roomClick(event) {
   const cardChoice = event.target.closest('[data-card-choice]');
   const card = event.target.closest('[data-hand]');
   const emote = event.target.closest('[data-emote]');
+  if (needsReconcile && (choice || cardChoice || card || emote)) return;
   if (choice && choices[Number(choice.dataset.choice)]) {
     const selected = choices[Number(choice.dataset.choice)];
     if (selected.type === 'pass' && !selected.fields?.length) {
@@ -728,8 +784,10 @@ byId('entry').addEventListener('submit', async event => {
 });
 byId('action-form').addEventListener('submit', async event => {
   event.preventDefault();
-  if (locked || !chosen || !session) return;
+  if (locked || needsReconcile || !chosen || !chosenRequestId || !session) return;
   const modal = byId('action-dialog');
+  const credentials = session;
+  const requestId = chosenRequestId;
   const formData = new FormData(event.target);
   const { label, description, fields = [], ...action } = chosen;
   fields.forEach((field, index) => {
@@ -741,11 +799,15 @@ byId('action-form').addEventListener('submit', async event => {
   busy(true);
   byId('apply-action').disabled = true;
   try {
-    const payload = await request('act', { ...session, action });
+    const payload = await request('act', { ...credentials, action, requestId });
     modal.close();
     status();
     applyState(payload);
   } catch (error) {
+    if (!error.status || error.status >= 500) {
+      await reconcileUnknownAction(credentials);
+      return;
+    }
     if ([409, 422].includes(error.status)) {
       try { applyState(await request('get', session)); } catch { /* Polling will recover the current table. */ }
     }
@@ -761,6 +823,7 @@ byId('action-form').addEventListener('submit', async event => {
 });
 byId('action-dialog').addEventListener('close', () => {
   chosen = null;
+  chosenRequestId = null;
   cardChoices = [];
   selectedCard = null;
   for (const button of byId('room').querySelectorAll('.card.selected')) button.classList.remove('selected');
