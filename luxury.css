@@ -45,6 +45,17 @@
 @keyframes moment-arrival { from { opacity: 0; transform: translate(-50%,-12px) scale(.96); } to { opacity: 1; transform: translate(-50%,0) scale(1); } }
 @keyframes moment-spark { 0% { opacity: 0; } 15% { opacity: .75; } 100% { opacity: 0; transform: rotate(calc(var(--spark)*30deg)) translateY(-95px); } }
 @media (prefers-reduced-motion: reduce) { .moment-sparks { display: none; } }
+.pocket-clock { display: none; }
+@media (max-width: 520px) {
+  body[data-phase="playing"] main { padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
+  .pocket-clock { position: fixed; bottom: max(12px,env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); z-index: 19; display: flex; align-items: center; justify-content: space-between; gap: 16px; width: min(320px,calc(100vw - 24px)); padding: 6px 10px 6px 14px; border: 1px solid #bda05d; border-radius: 11px; color: #f5e1ac; background: #102f3cf5; box-shadow: 0 8px 26px #0006; }
+  .pocket-clock > span { display: grid; gap: 0; }
+  .pocket-clock small { color: #b7cbbc; font-size: 10px; }
+  .pocket-clock strong { font-size: 16px; line-height: 1.35; }
+  .pocket-clock a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 6px 10px; border-radius: 6px; color: #183a3e; background: #e1c37c; font-size: 12px; font-weight: 700; text-decoration: none; }
+  .pocket-clock.expiring { border-color: #e5ac73; background: #653829f5; }
+  #room .action-hub.action-sticky { position: static; top: auto; }
+}
 html {
   min-height: 100%;
   background: var(--navy-deep);

@@ -166,6 +166,7 @@ function showEntry() {
   lastMoment = '';
   const moment = byId('table-moment');
   if (moment) moment.hidden = true;
+  if (byId('pocket-clock')) byId('pocket-clock').hidden = true;
   ambience()?.reset();
   document.body.setAttribute('data-phase', 'welcome');
   clearTimeout(pollTimer);
@@ -315,7 +316,8 @@ function decisionPreview(card) {
 }
 function updateTurnTime() {
   const timer = byId('action-clock');
-  if (!timer || !state) return;
+  const pocket = byId('pocket-clock');
+  if (!timer || !state) { if (pocket) pocket.hidden = true; return; }
   const autoJudge = state.mode === 'auto' || state.judge?.auto;
   const betweenCycles = state.phase === 'intermission';
   const moveTimer = autoJudge && state.phase === 'playing' && !state.pending;
@@ -323,20 +325,27 @@ function updateTurnTime() {
   const deadline = state.pending ? state.pending.deadline :
     betweenCycles ? state.nextAt : moveTimer ? state.moveDeadline : humanTurn ? state.turnAt + 60000 : null;
   timer.hidden = Boolean(state.paused || !Number.isFinite(deadline));
+  const decisionIsMine = state.phase === 'playing' && !state.paused &&
+    (state.pending ? choices.some(choice=>!['emote'].includes(choice.type)) : state.turn === state.me);
+  if (pocket) pocket.hidden = timer.hidden || !decisionIsMine;
   if (timer.hidden) return;
   const seconds = Math.max(0, Math.ceil((deadline - serverTime()) / 1000));
   const label = state.pending ? 'وقت الرد' : betweenCycles ? 'الدورة التالية' : moveTimer ? 'وقت الحركة' : 'وقت الدور';
   byId('turn-time-label').textContent = label;
   byId('turn-time').textContent = seconds === 0 ?
     (humanTurn ? 'الحكم يقدر ينهي الدور' : 'جاري الحسم…') : digits(seconds) + ' ثانية';
+  if (pocket && !pocket.hidden) {
+    byId('pocket-clock-label').textContent = label;
+    byId('pocket-time').textContent = seconds ? digits(seconds) + ' ثانية' : humanTurn ? 'انتهت المهلة' : 'جاري الحسم…';
+    pocket.classList.toggle('expiring', seconds > 0 && seconds <= 5);
+  }
   const progress = byId('turn-time-progress');
   const duration = state.pending?.duration ?? (betweenCycles ? 15 : moveTimer ? state.moveDuration ?? 60 : 60);
   progress.max = Math.max(duration, seconds, 1);
   progress.value = seconds;
   progress.setAttribute('aria-label', label);
   timer.classList.toggle('expiring', seconds > 0 && seconds <= 5);
-  ambience()?.onClock(seconds, {deadline, ownTurn: state.phase === 'playing' && !state.paused &&
-    (state.pending ? choices.some(choice=>!['emote'].includes(choice.type)) : state.turn === state.me), pending: Boolean(state.pending)});
+  ambience()?.onClock(seconds, {deadline, ownTurn: decisionIsMine, pending: Boolean(state.pending)});
 }
 function activityMarkup(activity) {
   if (!activity?.length) return '';
