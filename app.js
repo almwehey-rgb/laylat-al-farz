@@ -6,6 +6,7 @@ const digits = value => number.format(value);
 const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 })[character]);
+let draftSelection=null, draftContext='';
 const practiceMode = new URLSearchParams(location.search).get('practice')==='1';
 const key = practiceMode?'laylat-practice-session-v2':'laylat-room-v1';
 const symbols = {
@@ -212,7 +213,7 @@ function showEntry() {
   needsReconcile = false;
   cardChoices = [];
   selectedCard = null;
-  directChoice=null;directValues={};
+  directChoice=null;directValues={};draftSelection=null;draftContext='';
   if (byId('action-dialog').open) byId('action-dialog').close();
   persist(sessionStorage, null);
   byId('room').hidden = true;
@@ -313,9 +314,10 @@ function directEligible(type,value){
 function seat(player, turnChanged) {
   const active=player.id===state.turn, eligible=directEligible('target',player.id);
   const picked=directValues.target===player.id;
+  const lobby=state.phase==='lobby';
   const status=[player.id===state.me?'أنت':'',player.out?'خارج الدورة':'',player.online===false?'غير متصل':'',
     player.muted?'المايك مقطوع':'',player.immunity?'حصانة '+digits(player.immunity):'',player.rest?'موقوف':''].filter(Boolean).join(' · ');
-  return '<button type="button" class="seat'+(active?' active':'')+(active&&turnChanged?' turn-arrival':'')+(eligible?' target':'')+(picked?' chosen':'')+'" data-seat="'+escape(player.id)+'" '+(eligible?'':'aria-label="عرض مناطق '+escape(player.name)+'"')+'><span class="seat-avatar" aria-hidden="true">'+escape(player.name.trim().slice(0,1))+'<i class="'+(player.online===false?'offline':'')+'"></i></span><span class="seat-info"><strong>'+escape(player.name)+'</strong><small>'+digits(player.handCount??0)+' كروت'+(status?' · '+escape(status):'')+'</small></span><span class="seat-score"><b>'+digits(player.boardScore??0)+'</b><small>مفتوحة</small></span>'+(active?'<span class="turn">'+(player.id===state.me?'دورك':'يلعب')+'</span>':'')+'</button>';
+  return '<button type="button" class="seat'+(active?' active':'')+(active&&turnChanged?' turn-arrival':'')+(eligible?' target':'')+(picked?' chosen':'')+'" data-seat="'+escape(player.id)+'" '+(eligible?'':'aria-label="عرض مناطق '+escape(player.name)+'"')+'><span class="seat-avatar" aria-hidden="true">'+escape(player.name.trim().slice(0,1))+'<i class="'+(player.online===false?'offline':'')+'"></i></span><span class="seat-info"><strong>'+escape(player.name)+'</strong><small>'+(lobby?(state.districtMode==='manual'?digits(player.regions?.length??0)+' / '+digits(state.districtLimit)+' مناطق':'متصل بالغرفة'):digits(player.handCount??0)+' كروت')+(status?' · '+escape(status):'')+'</small></span><span class="seat-score"><b>'+digits(player.boardScore??0)+'</b><small>مفتوحة</small></span>'+(active?'<span class="turn">'+(player.id===state.me?'دورك':'يلعب')+'</span>':'')+'</button>';
 }
 function regionMarkup(region,changed,owner) {
   const votes=region.votes??[], score=region.score??votes.reduce((sum,vote)=>sum+vote,0)*(region.double?2:1);
@@ -452,20 +454,55 @@ function directPanel(){
   const names=directChoice.fields.filter(f=>Object.hasOwn(directValues,f.name)).map(f=>f.options.find(o=>o.value===directValues[f.name])?.label).filter(Boolean);
   return '<div class="target-panel"><strong>'+escape(directChoice.label)+'</strong><p>'+escape(f?(f.name==='region'?'اضغط إحدى مناطقك المضيئة':'اضغط المرشح المضيء أعلى الطاولة'):names.join(' · ')+' · جاهز للتأكيد')+'</p><div class="controls">'+(!f?'<button class="primary" type="button" data-direct-confirm>تأكيد الحركة</button>':'')+'<button class="utility" type="button" data-direct-cancel>إلغاء الاختيار</button></div></div>';
 }
+function districtPanel(me){
+  if(state.phase!=='lobby'||state.districtMode==='legacy')return '';
+  const modeChoice=choices.find(c=>c.type==='setDistrictMode'), selectChoice=choices.find(c=>c.type==='districts');
+  const mode=state.districtMode, limit=state.districtLimit, players=state.players;
+  const context=session.code+':'+mode+':'+players.length;
+  if(context!==draftContext){draftContext=context;draftSelection=null;}
+  let content='';
+  if(modeChoice){
+    const options=modeChoice.fields[0].options;
+    if(mode==='undecided'){
+      content+='<div class="distribution-actions">'+options.map(o=>'<button type="button" data-district-mode="'+escape(o.value)+'" class="distribution-option"><strong>'+escape(o.label)+'</strong><small>'+ (o.value==='random'?'التطبيق يوزع '+(limit||'نفس عدد')+' مناطق لكل مرشح عند البداية.':'كل مرشح يحجز '+limit+' مناطق بنفسه. يقفل الانضمام مؤقتًا.')+'</small></button>').join('')+'</div>';
+      if(!limit)content+='<p class="draft-note">انتظر انضمام 3 مرشحين على الأقل لتفعيل الاختيار اليدوي.</p>';
+    }else if(options.some(o=>o.value==='undecided'))content+='<button class="utility compact-reset" type="button" data-district-mode="undecided">تغيير طريقة التوزيع / فتح الانضمام</button>';
+  }
+  if(mode==='undecided'&&!modeChoice)content+='<p class="draft-note">المضيف يحدد القرعة أو الاختيار اليدوي بعد اكتمال المرشحين.</p>';
+  if(mode==='random')content+='<p class="draft-note">تتوزع المناطق عشوائيًا بالتساوي عند بداية المباراة. '+(limit?'لكل مرشح '+limit+' مناطق.':'')+'</p>';
+  if(mode==='manual'){
+    const ready=players.filter(p=>p.regions?.length===limit).length;
+    content+='<div class="draft-progress"><strong>'+ready+' / '+players.length+' جاهزين</strong><progress max="'+players.length+'" value="'+ready+'"></progress><span>'+limit+' مناطق لكل مرشح</span></div>';
+    if(selectChoice&&me){
+      const allowed=new Set(selectChoice.fields[0].options.map(o=>o.value));
+      const saved=(me.regions??[]).map(r=>r.id);
+      if(draftSelection===null)draftSelection=saved;
+      draftSelection=draftSelection.filter(id=>allowed.has(id));
+      const selected=new Set(draftSelection);
+      const complete=selected.size===limit;
+      const confirmed=complete&&saved.length===limit&&saved.every(id=>selected.has(id));
+      content+='<div class="draft-heading"><strong>مناطقك</strong><span>'+selected.size+' / '+limit+' محددة</span></div><div class="draft-grid">'+state.districtCatalog.map(r=>{
+        const owner=players.find(p=>p.id===r.owner),taken=owner&&owner.id!==me.id,checked=selected.has(r.id);
+        return '<button type="button" class="draft-tile'+(checked?' selected':'')+(taken?' taken':'')+'" data-district-id="'+r.id+'" aria-pressed="'+checked+'" '+(taken?'disabled':'')+'><strong>'+escape(r.name)+'</strong><small>'+(taken?escape(owner.name):checked?'محددة':'متاحة')+'</small></button>';
+      }).join('')+'</div><button type="button" class="primary draft-submit" data-district-confirm '+(!complete||confirmed?'disabled':'')+'>'+(confirmed?'تم تأكيد مناطقك ✓':'تأكيد المناطق ('+selected.size+'/'+limit+')')+'</button>';
+    }else content+='<p class="draft-note">كل مرشح يختار مناطقه على جهازه.</p>';
+  }
+  return '<section class="district-panel" aria-label="توزيع المناطق"><div class="section-title"><h2>توزيع المناطق</h2><span>'+escape(state.districtModeLabel)+'</span></div>'+content+'</section>';
+}
 function actionHub({ event, turnChanged, pending, active, otherChoices, isJudge, isHost, lobby, lastCard, cardChanged, boardChanged }) {
   if (!event && !otherChoices.length && !active) return '';
   const onTurn = active?.id === state.me && !pending && !state.paused && state.phase === 'playing';
   const playChoices = choices.some(choice => choice.type === 'play');
   const canReply = pending && choices.length > 0;
-  const essential = otherChoices.filter(choice => !['move', 'ownBurn'].includes(choice.type));
+  const essential = otherChoices.filter(choice => !['move', 'ownBurn'].includes(choice.type)&&!(lobby&&['districts','setDistrictMode'].includes(choice.type)&&state.districtMode!=='legacy'));
   const areaActions = otherChoices.filter(choice => ['move', 'ownBurn'].includes(choice.type));
   const heading = isJudge ? 'لوحة الحكم' :
     isHost && (lobby || state.phase === 'intermission') ? 'إدارة الغرفة' :
     pending ? 'حسم الحركة' : lobby ? 'تجهيز مقعدك' :
     onTurn ? 'دورك الآن' : active && state.phase === 'playing' ? 'دور ' + active.name : 'إجراءات المباراة';
   let hint = '';
-  if (lobby && (isJudge || isHost)) hint = 'شارك الكود، رتّب المقاعد بعد انضمام 3 مرشحين على الأقل، ثم ابدأ المباراة.';
-  else if (lobby) hint = 'اختر المناطق إذا تبي، وانتظر المضيف يبدأ المباراة.';
+  if (lobby && (isJudge || isHost)) hint = state.districtMode==='manual'?'تبدأ المباراة بعد أن يؤكد الجميع مناطقهم.':state.districtMode==='undecided'?'بعد اكتمال اللاعبين، حدد طريقة التوزيع ثم ابدأ المباراة.':'تأكد من إعدادات المباراة ثم ابدأ.';
+  else if (lobby) hint = state.districtMode==='manual'?'حدد مناطقك ثم أكد الاختيار.':'انتظر صاحب الغرفة يجهز المباراة.';
   else if (state.paused) hint = isJudge ? 'اللعب متوقف. راجع وصف آخر إجراء قبل التراجع، ثم استأنف اللعب.' : 'انتظر الحكم يستأنف اللعب. الخيارات القديمة تتحدث تلقائيًا بعد التصحيح.';
   else if (pending) hint = pendingHint(isJudge, canReply);
   else if (onTurn && playChoices) hint = 'اختر كرتًا واضغط هدفه على الطاولة، ثم أكّد.';
@@ -483,10 +520,10 @@ function actionHub({ event, turnChanged, pending, active, otherChoices, isJudge,
     (pending ? pendingSummary() : '') + directPanel() +
     (hint && !directChoice ? '<p class="action-hint">' + escape(hint) + '</p>' : '') +
     (state.pending?.voteProgress ? '<p class="decision-progress" role="status">صوّت <bdi>' + digits(state.pending.voteProgress.cast) + ' / ' + digits(state.pending.voteProgress.eligible) + '</bdi> مرشحين</p>' : '') +
-    (!lobby ? '<details id="quick-help"><summary>كيف ألعب؟</summary><p class="muted-copy">هدفك تجمع أعلى مجموع أصوات عبر الدورات. في دورك تسحب كرتين تلقائيًا وعندك 3 حركات: العب كرتًا، أو انقل أو احرق صوتًا من مناطقك المفتوحة. كل منطقة تحمل 4 كروت أصوات. تقدر تنهي دورك مبكرًا.</p><p class="muted-copy">الحركة إجراء واحد، والدور فرصتك في اللعب، والدورة تستمر إلى نفاد البنك أو أمر نهاية صالح. عدد الدورات يساوي عدد المرشحين. <a href="/guide.html">شرح القرارات والكروت والفرز</a></p></details>' : '') +
+    (!lobby ? '<details id="quick-help"><summary>كيف ألعب؟</summary><p class="muted-copy">هدفك تجمع أعلى مجموع أصوات عبر الدورات. في دورك تسحب كرتين تلقائيًا وعندك 3 حركات: العب كرتًا، أو انقل أو احرق صوتًا من مناطقك المفتوحة. كل منطقة تحمل 4 كروت أصوات. تقدر تنهي دورك مبكرًا.</p><p class="muted-copy">الحركة إجراء واحد، والدور فرصتك في اللعب، والدورة تستمر إلى نفاد البنك أو أمر نهاية صالح. عدد الدورات حسب مدة المباراة المختارة. <a href="/guide.html">شرح القرارات والكروت والفرز</a></p></details>' : '') +
     (lastCard && !lobby ? '<div class="last-play' + (cardChanged ? ' play-arrival' : '') +
       '"><span>آخر كرت في الساحة</span><strong>' + escape(cardText(lastCard)) + '</strong></div>' : '') +
-    (essential.length ? '<div class="controls choice-list">' + essential.map(choice => choiceButton(choice)).join('') + '</div>' : '') +
+    (essential.length ? (lobby?'<div class="controls choice-list">'+essential.filter(c=>c.type==='start').map(choiceButton).join('')+'</div>'+ (essential.some(c=>c.type!=='start')?'<details id="lobby-settings" class="lobby-settings"><summary>إعدادات المباراة</summary><div class="controls choice-list">'+essential.filter(c=>c.type!=='start').map(choiceButton).join('')+'</div></details>':''):'<div class="controls choice-list">' + essential.map(choice => choiceButton(choice)).join('') + '</div>') : '') +
     (areaActions.length ? '<details id="area-actions"><summary>نقل أو حرق أصوات مناطقك</summary><div class="controls">' +
       areaActions.map(choice => choiceButton(choice)).join('') + '</div></details>' : '') +
     '</section>';
@@ -570,12 +607,12 @@ function render(previous) {
     (lobby?'<span class="bank">'+digits(players.length)+' من 6 مرشحين</span>'+lobbyTimer+'<span class="moves">'+escape(state.formatLabel??'')+'</span><span class="moves">بدل '+escape(state.swapRuleLabel??'')+'</span>':finished?'':'<span class="bank">البنك '+digits(state.deckCount??0)+'</span><span class="moves">'+(isPlaying?'الحركات '+digits(state.moves??0):'فرز')+'</span>')+
     '</div>'+(seating?'<div class="seats">'+seating+'</div>':'<p class="muted-copy">شارك الدعوة مع المرشحين.</p>')+'</section>';
   const handPanel=me&&isPlaying?'<section class="hand-panel hand-dock"><div class="section-title"><h2>يدك <span class="hand-count">'+digits(hand.length)+'</span></h2><small>'+(state.turn===state.me&&!state.pending?'اختر كرتًا':'اضغط الكرت لمعرفة تأثيره')+'</small></div>'+(hand.length?'<div class="hand">'+hand.map((card,index)=>cardMarkup(card,Boolean(previous&&!knownCards.has(card.id)),index)).join('')+'</div>':'<p class="muted-copy">ما عندك كروت في اليد.</p>')+'</section>':'';
-  const board=(!lobby||me?.regions?.length)&&!finished?'<section class="hand-panel board-panel" aria-label="المناطق">'+
+  const board=(!lobby||(state.districtMode==='legacy'&&me?.regions?.length))&&!finished?'<section class="hand-panel board-panel" aria-label="المناطق">'+
     (me&&(!lobby||me.regions?.length)?regionGroup(me,changedRegions):'')+
     (!lobby&&players.some(player=>player.id!==me?.id)?'<details id="other-regions"><summary>'+ (me?'مناطق الخصوم':'مناطق المرشحين')+'</summary>'+players.filter(player=>player.id!==me?.id).map(player=>regionGroup(player,changedRegions)).join('')+'</details>':'')+'</section>':'';
   const hub=(!finished||otherChoices.length)?actionHub({event,turnChanged,pending,active,otherChoices,isJudge,isHost,lobby,lastCard,cardChanged,boardChanged:changedRegions.size>0}):'';
   const historyPanel=finished?scorePanel:state.phase==='intermission'?'':scorePanel?'<details class="history-section" id="history-panel"><summary>نتائج الدورات السابقة</summary>'+scorePanel+'</details>':'';
-  room.innerHTML=finale+(finished?scorePanel:'')+previousMatch+table+intermission+
+  room.innerHTML=finale+(finished?scorePanel:'')+previousMatch+table+districtPanel(me)+intermission+
     '<div class="game-grid"><div class="game-board">'+board+
     (reveal?'<section class="hand-panel revealed"><h3>يد '+escape(reveal.name)+'</h3><div class="discards">'+reveal.hand.map(card=>'<span>'+escape(cardText(card))+'</span>').join('')+'</div></section>':'')+'</div><div class="game-controls">'+hub+'</div></div>'+handPanel+
     '<div class="secondary-panels">'+(finished?'':activityMarkup(state.activity))+reactionMarkup(newReaction)+historyPanel+
@@ -739,6 +776,7 @@ async function showInvitationQr() {
   }
 }
 async function quickAction(action) {
+  status();
   if (locked || needsReconcile || !session) return;
   let requestId;
   try {
@@ -768,6 +806,28 @@ async function quickAction(action) {
 }
 function roomClick(event) {
   if (locked) return;
+  const modeButton=event.target.closest('[data-district-mode]');
+  if(modeButton){
+    const c=choices.find(c=>c.type==='setDistrictMode'), value=modeButton.dataset.districtMode;
+    if(!c||!c.fields[0].options.some(o=>o.value===value))return;
+    if(value==='undecided'&&state.districtMode==='manual'&&!confirm('إلغاء جميع اختيارات المناطق وفتح الانضمام من جديد؟'))return;
+    const {label,description,fields,...a}=c;draftSelection=null;
+    quickAction({...a,districtMode:value});return;
+  }
+  const districtButton=event.target.closest('[data-district-id]');
+  if(districtButton&&!districtButton.disabled&&draftSelection){
+    const id=Number(districtButton.dataset.districtId);
+    if(draftSelection.includes(id))draftSelection=draftSelection.filter(x=>x!==id);
+    else if(draftSelection.length<state.districtLimit)draftSelection.push(id);
+    else {status('وصلت للعدد المطلوب؛ ألغِ منطقة أولاً.','error');return;}
+    render(state);return;
+  }
+  if(event.target.closest('[data-district-confirm]')){
+    const c=choices.find(c=>c.type==='districts');
+    if(!c||draftSelection?.length!==state.districtLimit)return;
+    const {label,description,fields,...a}=c;const picked=[...draftSelection];draftSelection=null;
+    quickAction({...a,districts:picked});return;
+  }
   const seatTarget=event.target.closest('[data-seat]');
   const regionTarget=event.target.closest('[data-region-target]');
   if(event.target.closest('[data-direct-cancel]')){clearDirect();render(state);return;}
@@ -815,7 +875,7 @@ byId('entry').addEventListener('submit', async event => {
   const name = String(fields.get('name') ?? '').trim();
   const code = String(fields.get('code') ?? '').trim().toUpperCase();
   const mode = fields.get('mode') === 'human' ? 'human' : 'auto';
-  const op = practiceMode?'create':event.submitter?.value??'join';
+  const op = practiceMode?'create':event.submitter?.value??(byId('create-fields')?.hidden?'join':'create');
   if (!name || (op === 'join' && !code)) {
     status('اكتب اسمك وكود الغرفة.', 'error');
     return;
@@ -823,7 +883,7 @@ byId('entry').addEventListener('submit', async event => {
   busy(true);
   status('جاري الاتصال…');
   try {
-    const payload = await request(op, { name, ...(op === 'join' ? { code } : { mode,participants:fields.get('participants') }) });
+    const payload = await request(op, { name, ...(op === 'join' ? { code } : { mode,participants:fields.get('participants'),difficulty:fields.get('difficulty') }) });
     enter({ code: payload.code, token: payload.token }, payload);
     status('تم الاتصال بالغرفة.', 'ok');
   } catch (error) {
@@ -895,8 +955,8 @@ if(practiceMode){
   document.body.classList.add('practice-mode');
   const brand=document.querySelector('.brand small');if(brand)brand.textContent='تدريب فردي';
   const form=byId('entry');
-  form.innerHTML='<h3>تدريب بقوانين المباراة الجماعية</h3><label>اسمك<input name="name" id="player-name" maxlength="24" value="أنت" required></label><label>عدد المرشحين (أنت والخصوم)<select name="participants"><option value="3">3 مرشحين</option><option value="4">4 مرشحين</option><option value="5">5 مرشحين</option><option value="6">6 مرشحين</option></select></label><button class="primary" type="submit" value="create">ابدأ التدريب</button>';
-  document.querySelector('.solo-link').innerHTML='<a class="utility" href="/">العودة للعب الجماعي</a>';
+  form.innerHTML='<label>اسمك<input name="name" id="player-name" maxlength="24" value="أنت" required></label><label>عدد المرشحين (أنت والخصوم)<select name="participants"><option value="3">3 مرشحين</option><option value="4">4 مرشحين</option><option value="5">5 مرشحين</option><option value="6">6 مرشحين</option></select></label><label>مستوى الخصوم<select name="difficulty"><option value="easy">مبتدئ</option><option value="normal" selected>متوسط</option><option value="hard">متقدم</option></select></label><button class="primary" type="submit" value="create">ابدأ التدريب</button>';
+  document.querySelector('.entry-tabs').innerHTML='<a href="/">العودة للعب الجماعي</a><button type="button" aria-pressed="true">تدريب فردي</button>';
   document.querySelector('.welcome-title h2').textContent='التدريب الفردي';
   document.querySelector('.welcome-title p').textContent='نفس الكروت والقوانين، مع خصوم آليين.';
 }
@@ -904,6 +964,16 @@ setInterval(() => {
   updateTurnTime();
   updateReaction();
 }, 1000);
+if(!practiceMode){
+  const setEntryMode=mode=>{
+    for(const b of document.querySelectorAll('[data-entry-mode]'))b.setAttribute('aria-pressed',String(b.dataset.entryMode===mode));
+    for(const [id,show] of [['join-fields',mode==='join'],['create-fields',mode==='create']]){
+      const el=byId(id);el.hidden=!show;el.querySelectorAll('input,button').forEach(input=>input.disabled=!show);
+    }
+  };
+  document.querySelectorAll('[data-entry-mode]').forEach(b=>b.onclick=()=>setEntryMode(b.dataset.entryMode));
+  setEntryMode('join');
+}
 if (invitation&&byId('room-code')) byId('room-code').value = invitation.toUpperCase().slice(0,6);
 const activeSeat = storageRead(sessionStorage) || storageRead(localStorage);
 if (activeSeat && (!invitation || activeSeat.code === invitation.toUpperCase())) reconnect(activeSeat);

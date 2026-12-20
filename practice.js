@@ -15,10 +15,10 @@ function load(){
 function save(){try{localStorage.setItem(KEY,JSON.stringify(game));}catch{}}
 const human=()=>game.players.find(p=>p.id===PLAYER);
 function result(){return {code:'PRACTICE',token:'practice',state:E.view(game,human())};}
-function create(name,participants=3){
+function create(name,participants=3,difficulty='normal'){
   const count=Math.max(3,Math.min(6,Number(participants)||3));
   const me={id:PLAYER,name,role:'player',seenAt:Date.now()};
-  game={practice:true,mode:'auto',phase:'lobby',host:me,judge:{id:'auto',name:'الحكم الآلي',role:'judge',auto:true},players:[me,...names.slice(0,count-1).map((name,i)=>({id:'bot-'+i,name:name===me.name?name+' (آلي)':name,role:'player'}))],format:'quick',swapRule:'balanced',moveDuration:60,gameRevision:0};
+  game={practice:true,mode:'auto',phase:'lobby',host:me,judge:{id:'auto',name:'الحكم الآلي',role:'judge',auto:true},players:[me,...names.slice(0,count-1).map((name,i)=>({id:'bot-'+i,name:name===me.name?name+' (آلي)':name,role:'player'}))],format:'quick',swapRule:'balanced',districtMode:'undecided',difficulty:['easy','normal','hard'].includes(difficulty)?difficulty:'normal',moveDuration:60,gameRevision:0};
   E.normalize(game);save();return result();
 }
 function actionFrom(choice,values={}){
@@ -101,7 +101,15 @@ function botAction(view){
         default:return 5;
       }
     };
-    chosen=[...choices].sort((a,b)=>rank(b)-rank(a))[0];
+    const ranked=[...choices].sort((a,b)=>rank(b)-rank(a));
+    if(game.difficulty==='easy'){
+      const playable=ranked.filter(c=>c.type==='play'&&rank(c)>0);
+      chosen=playable.length?playable[Math.floor(Math.random()*Math.min(playable.length,4))]:ranked[0];
+    }else if(game.difficulty==='hard'){
+      const threats=Math.max(0,...view.players.filter(p=>p.id!==view.me).map(pointsOf));
+      const hardRank=c=>rank(c)+(keyFor(c)==='protect'&&pointsOf(own)>100?12:0)+(keyFor(c)==='rest'&&threats>pointsOf(own)?10:0)+(keyFor(c)==='double'&&pointsOf(own)>100?8:0);
+      chosen=ranked.sort((a,b)=>hardRank(b)-hardRank(a))[0];
+    }else chosen=ranked[0];
   }
   const values={};
   for(const f of chosen.fields){
@@ -143,7 +151,7 @@ function advanceBot(){
   return false;
 }
 async function request(op,input){
-  if(op==='create')return create(input.name||'أنت',input.participants);
+  if(op==='create')return create(input.name||'أنت',input.participants,input.difficulty);
   if(!load())throw problem('لا يوجد تدريب محفوظ. ابدأ تدريبًا جديدًا.',404);
   if(op==='get'){
     if(E.tick(game))game.gameRevision++;
@@ -154,7 +162,18 @@ async function request(op,input){
   if(E.tick(game)){game.gameRevision++;save();throw problem('انتهت المهلة. حدّث الطاولة.',409);}
   try{
     if(input.action.type==='start')E.start(game,human(),input.action);
-    else E.act(game,human(),input.action);
+    else {
+      E.act(game,human(),input.action);
+      // Leave every district available to the human until they confirm.
+      if(input.action.type==='districts'&&game.districtMode==='manual'){
+        for(const bot of game.players.filter(p=>p.id!==PLAYER)){
+          const v=E.view(game,bot), c=v.choices.find(c=>c.type==='districts');
+          if(!c)continue;
+          const candidates=[...c.fields[0].options].sort(()=>Math.random()-.5);
+          E.act(game,bot,actionFrom(c,{districts:candidates.slice(0,v.districtLimit).map(o=>o.value)}));
+        }
+      }
+    }
     game.gameRevision++;save();return result();
   }catch(error){throw problem(error.message);}
 }

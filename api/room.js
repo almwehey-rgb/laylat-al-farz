@@ -65,7 +65,7 @@ function createHandler(store = storage) {
           ? { phase: 'lobby', mode, judge: { id: 'auto', name: 'الحكم الآلي', role: 'judge', auto: true },
               host: { id, name }, players: [actor] }
           : { phase: 'lobby', mode, judge: actor, players: [] };
-        state.format='standard'; state.swapRule='balanced';
+        state.format='standard'; state.swapRule='balanced'; state.districtMode='undecided';
         engine.normalize(state);
         for (let attempt = 0; attempt < 5; attempt++) {
           const code = Array.from({length: 6}, () => alphabet[randomInt(alphabet.length)]).join('');
@@ -89,6 +89,7 @@ function createHandler(store = storage) {
         let actor;
         if (op === 'join') {
           if (state.phase !== 'lobby') throw problem(409, 'المباراة بدأت.');
+          if (state.districtMode==='manual') throw problem(409, 'بدأ اختيار المناطق. اطلب من صاحب الغرفة إعادة فتح الانتظار.');
           if (state.players.length >= 6) throw problem(409, 'الغرفة ممتلئة.');
           if (members.some(player => player.name === name)) throw problem(409, 'الاسم مستخدم بالغرفة.');
           actor = { id, name, role: 'player', seenAt: Date.now() };

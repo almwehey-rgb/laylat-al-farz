@@ -112,11 +112,49 @@ test('spectator endpoint exposes only public board, and heartbeat / create does 
   const {payload:host,status}=await request({op:'create',mode:'auto',name:'Host'});assert.equal(status,201);assert.equal(host.state.format,'standard');assert.equal(host.state.swapRule,'balanced');
   await request({op:'join',code:host.code,name:'P2'});await request({op:'join',code:host.code,name:'P3'});
   const get=await request({op:'get',code:host.code,token:host.token});
-  const start=get.payload.state.choices.find(x=>x.type==='start');assert(start);
+  assert(!get.payload.state.choices.some(x=>x.type==='start'));
+  const selected=await request({op:'act',code:host.code,token:host.token,action:{type:'setDistrictMode',districtMode:'random'}});
+  assert.equal(selected.status,200);assert(selected.payload.state.choices.some(x=>x.type==='start'));
   const launched=await request({op:'act',code:host.code,token:host.token,action:{type:'start',first:get.payload.state.me}});
   assert.equal(launched.status,200);assert(launched.payload.state.hand.length);
   const spec=await request({op:'spectate',code:host.code});
   assert.equal(spec.status,200);assert.equal(spec.payload.state.phase,'playing');
   for(const secret of ['hand','choices','ledger','entries','inspection','token','discard'])assert.equal(spec.payload.state[secret],undefined);
   assert(!JSON.stringify(spec.payload).includes(launched.payload.state.hand[0].id));
+});
+
+test('manual district selection requires precise unique picks and readiness for every seat',()=>{
+  for(let n=3;n<=6;n++){
+    const ps=Array.from({length:n},(_,i)=>({id:'p'+i,name:'P'+i}));
+    const s={phase:'lobby',mode:'auto',host:ps[0],judge:{id:'auto'},players:ps,format:'quick',swapRule:'balanced',districtMode:'undecided'};
+    engine.normalize(s);
+    assert(!choice(s,ps[0],'start'));
+    action(s,ps[0],choice(s,ps[0],'setDistrictMode'),{districtMode:'manual'});
+    const quota=engine.view(s,ps[0]).districtLimit;
+    assert.throws(()=>engine.start(s,ps[0],{first:ps[0].id}),/أكمل/);
+    assert.throws(()=>action(s,ps[0],choice(s,ps[0],'districts'),{districts:[0]}),/بالضبط/);
+    for(const p of ps){
+      const c=choice(s,p,'districts');
+      const picked=c.fields[0].options.slice(0,quota).map(o=>o.value);
+      action(s,p,c,{districts:picked});
+    }
+    assert(choice(s,ps[0],'start'));
+    const before=ps.map(p=>[...p.districts]);
+    engine.start(s,ps[0],{first:ps[0].id});
+    assert.deepEqual(ps.map(p=>p.regions.map(r=>r.id)),before);
+    assert.equal(new Set(ps.flatMap(p=>p.regions.map(r=>r.id))).size,n*quota);
+  }
+});
+test('switching district method clears previous reservations and automatic draw is equal',()=>{
+  const ps=Array.from({length:3},(_,i)=>({id:'p'+i,name:'P'+i}));
+  const s={phase:'lobby',mode:'auto',host:ps[0],judge:{id:'auto'},players:ps,districtMode:'undecided'};
+  engine.normalize(s);
+  action(s,ps[0],choice(s,ps[0],'setDistrictMode'),{districtMode:'manual'});
+  action(s,ps[0],choice(s,ps[0],'districts'),{districts:[0,1,2,3,4,5,6,7]});
+  assert(!choice(s,ps[1],'districts').fields[0].options.some(o=>o.value===0));
+  action(s,ps[0],choice(s,ps[0],'setDistrictMode'),{districtMode:'random'});
+  assert(ps.every(p=>p.districts.length===0));
+  assert(!choice(s,ps[0],'districts'));
+  engine.start(s,ps[0],{first:ps[0].id});
+  assert(ps.every(p=>p.regions.length===8));
 });

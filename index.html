@@ -398,7 +398,7 @@ summary { cursor: pointer; padding: 8px 1px; font-weight: bold; font-size: 14px;
 <link rel="icon" href="/brand-mark.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/fonts.css">
 <link rel="stylesheet" href="/luxury.css">
-<link rel="stylesheet" href="/table-v2.css">
+<link rel="stylesheet" href="/table-v2.css"><link rel="stylesheet" href="/table-v3.css?v=3">
 </head>
 <body>
 <header class="header"><div class="header-inner">
@@ -409,34 +409,33 @@ summary { cursor: pointer; padding: 8px 1px; font-weight: bold; font-size: 14px;
   <p id="connection" class="connection" role="status" hidden></p>
   <section id="welcome" class="table welcome">
     <div class="welcome-title">
-      <div class="welcome-copy"><h2>ليلة الفرز</h2><p>اجمع الأصوات، كوّن التحالفات، ودافع عن مناطقك.</p><div class="welcome-facts"><span><bdi>3–6</bdi> مرشحين</span><span>غرفة خاصة</span><span>حكم تلقائي</span></div></div>
-      <div class="welcome-showcase" aria-hidden="true">
-        <div class="showcase-orbit"></div>
-        <div class="showcase-card showcase-card--back showcase-card--left"><span class="showcase-seal"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M8 37c10-4 14-14 16-28 6 8 11 11 17 12l-8 18c-5-4-9-6-15-6M13 38c7-6 11-14 14-24M18 40c5-6 9-13 11-21M24 42c3-7 6-12 8-18"/></svg></span><strong>انتخابات</strong><span class="showcase-foil">◆ ◆ ◆</span></div>
-        <div class="showcase-card showcase-card--back showcase-card--right"><span class="showcase-seal"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M8 37c10-4 14-14 16-28 6 8 11 11 17 12l-8 18c-5-4-9-6-15-6M13 38c7-6 11-14 14-24M18 40c5-6 9-13 11-21M24 42c3-7 6-12 8-18"/></svg></span><strong>انتخابات</strong><span class="showcase-foil">◆ ◆ ◆</span></div>
-        <div class="showcase-card showcase-card--front"><span class="showcase-corner">250</span><small>بطاقة اقتراع</small><span class="showcase-number">250</span><strong>أصوات</strong><span class="showcase-foil">◆ ◆ ◆</span></div>
-      </div>
+      <div class="welcome-copy"><span class="welcome-kicker">لعبة استراتيجية جماعية · 3–6 مرشحين</span><h2>ليلة الفرز</h2><p>اجمع الأصوات، تفاوض، ونافس على الفوز.</p></div>
+      <div class="hero-ballot" aria-hidden="true"><div class="ballot-back"></div><div class="ballot-front"><span>بطاقة اقتراع</span><strong>250</strong><small>صوت</small></div></div>
     </div>
-    <form id="entry">
-      <label>اسمك على الطاولة<input name="name" id="player-name" maxlength="24" autocomplete="nickname" required></label>
-      <div class="entry-options">
-        <div class="entry-card">
-          <h3>انضم إلى غرفة</h3>
-          <label>كود الغرفة<input name="code" id="room-code" maxlength="6" dir="ltr" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="مثال ABC123"></label>
-          <button type="submit" value="join" class="primary">ادخل كمرشح</button>
+    <div class="entry-shell">
+      <div class="entry-tabs" role="group" aria-label="طريقة اللعب">
+        <button type="button" data-entry-mode="join" aria-pressed="true">انضم لغرفة</button>
+        <button type="button" data-entry-mode="create" aria-pressed="false">أنشئ غرفة</button>
+        <a href="/?practice=1">تدريب فردي</a>
+      </div>
+      <form id="entry">
+        <label>اسمك<input name="name" id="player-name" maxlength="24" autocomplete="nickname" placeholder="اكتب اسمك" required></label>
+        <div class="entry-card" id="join-fields">
+          <label>كود الغرفة<input name="code" id="room-code" maxlength="6" dir="ltr" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC123" required></label>
+          <button type="submit" value="join" class="primary">دخول الغرفة</button>
         </div>
-        <div class="entry-card">
-          <h3>افتح غرفة جديدة</h3>
+        <div class="entry-card" id="create-fields" hidden>
           <fieldset class="mode-picker">
             <legend>طريقة التحكيم</legend>
-            <label class="mode-option"><input type="radio" name="mode" value="auto" checked><span>حكم تلقائي<small>تلعب أنت كمرشح، والتطبيق يحسم الردود ويفرز النتائج.</small></span></label>
-            <label class="mode-option"><input type="radio" name="mode" value="human"><span>حكم بشري<small>تدير أنت المباراة كحكم، والمرشحون ينضمون بكود الغرفة.</small></span></label>
+            <label class="mode-option"><input type="radio" name="mode" value="auto" checked><span>حكم تلقائي<small>تلعب مع الربع والتطبيق يحكّم.</small></span></label>
+            <label class="mode-option"><input type="radio" name="mode" value="human"><span>حكم بشري<small>تدير المباراة من غير ما تلعب.</small></span></label>
           </fieldset>
           <button type="submit" value="create" class="primary">أنشئ الغرفة</button>
         </div>
-      </div>
-    </form>
-    <div id="practice-entry" hidden></div><div id="resume" hidden></div><p class="solo-link"><a class="utility" href="/?practice=1">تدريب فردي مع خصوم آليين</a></p>
+      </form>
+      <div class="entry-footer"><div id="resume" hidden></div><a href="/guide.html">قوانين اللعبة</a><a href="/tv.html">شاشة العرض</a></div>
+    </div>
+
   </section>
   <div id="room" hidden></div>
 </main>
@@ -450,10 +449,10 @@ summary { cursor: pointer; padding: 8px 1px; font-weight: bold; font-size: 14px;
     <div class="controls" id="action-controls"><button type="button" class="utility" id="cancel-action">إلغاء</button><button class="primary" id="apply-action" type="submit">تأكيد</button></div>
   </form>
 </dialog>
-<script src="/lib/engine.js" defer></script>
-<script src="/practice.js" defer></script>
+<script src="/lib/engine.js?v=3" defer></script>
+<script src="/practice.js?v=3" defer></script>
 <script src="ambience.js" defer></script>
-<script src="app.js" defer></script>
+<script src="app.js?v=3" defer></script>
 </body></html>
 
 
