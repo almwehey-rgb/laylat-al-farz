@@ -158,3 +158,16 @@ test('switching district method clears previous reservations and automatic draw 
   engine.start(s,ps[0],{first:ps[0].id});
   assert(ps.every(p=>p.regions.length===8));
 });
+
+test('balanced opening hands guarantee positive votes and keep every card unique across all formats',()=>{
+ for(let n=3;n<=6;n++)for(const format of ['quick','standard','classic'])for(let run=0;run<15;run++){
+   const ps=Array.from({length:n},(_,i)=>({id:'p'+i,name:'P'+i}));
+   const s={phase:'lobby',mode:'auto',host:ps[0],judge:{id:'auto'},players:ps,format,dealRule:'balanced',districtMode:'random'};
+   engine.normalize(s);engine.start(s,ps[0],{first:ps[0].id});
+   assert(ps.every(p=>p.hand.filter(c=>c.key==='vote'&&c.value>0).length>=2));
+   assert.equal(ps[0].hand.length,7);assert(ps.slice(1).every(p=>p.hand.length===5));
+   const cards=[...s.deck,...ps.flatMap(p=>p.hand)];
+   assert.equal(new Set(cards.map(c=>c.id)).size,cards.length);
+   assert.equal(cards.length,engine.formats[format].bank);
+ }
+});

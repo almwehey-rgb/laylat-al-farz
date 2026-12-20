@@ -18,7 +18,7 @@ function result(){return {code:'PRACTICE',token:'practice',state:E.view(game,hum
 function create(name,participants=3,difficulty='normal'){
   const count=Math.max(3,Math.min(6,Number(participants)||3));
   const me={id:PLAYER,name,role:'player',seenAt:Date.now()};
-  game={practice:true,mode:'auto',phase:'lobby',host:me,judge:{id:'auto',name:'الحكم الآلي',role:'judge',auto:true},players:[me,...names.slice(0,count-1).map((name,i)=>({id:'bot-'+i,name:name===me.name?name+' (آلي)':name,role:'player'}))],format:'quick',swapRule:'balanced',districtMode:'undecided',difficulty:['easy','normal','hard'].includes(difficulty)?difficulty:'normal',moveDuration:60,gameRevision:0};
+  game={practice:true,mode:'auto',phase:'lobby',host:me,judge:{id:'auto',name:'الحكم الآلي',role:'judge',auto:true},players:[me,...names.slice(0,count-1).map((name,i)=>({id:'bot-'+i,name:name===me.name?name+' (آلي)':name,role:'player'}))],format:'quick',swapRule:'balanced',districtMode:'undecided',dealRule:'balanced',difficulty:['easy','normal','hard'].includes(difficulty)?difficulty:'normal',moveDuration:60,gameRevision:0};
   E.normalize(game);save();return result();
 }
 function actionFrom(choice,values={}){

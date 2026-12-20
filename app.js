@@ -604,7 +604,7 @@ function render(previous) {
   const invitation=practiceMode?'':'<button type="button" class="utility" data-invite>نسخ الدعوة</button><button type="button" class="utility" data-invite-qr>QR</button><a class="utility tv-link" href="/tv.html?room='+encodeURIComponent(session.code)+'" target="_blank" rel="noopener">شاشة العرض</a>';
   const table='<section class="table room-top" aria-label="طاولة الانتخابات"><div class="room-meta"><div class="room-identity"><strong>'+escape(phaseLabels[state.phase])+'</strong><small>'+(practiceMode?'تدريب فردي':(autoJudge?'حكم تلقائي':'حكم بشري')+' · '+escape(session.code))+'</small></div>'+
     '<div class="room-actions">'+invitation+'</div></div><div class="room-meta compact-meta">'+
-    (lobby?'<span class="bank">'+digits(players.length)+' من 6 مرشحين</span>'+lobbyTimer+'<span class="moves">'+escape(state.formatLabel??'')+'</span><span class="moves">بدل '+escape(state.swapRuleLabel??'')+'</span>':finished?'':'<span class="bank">البنك '+digits(state.deckCount??0)+'</span><span class="moves">'+(isPlaying?'الحركات '+digits(state.moves??0):'فرز')+'</span>')+
+    (lobby?'<span class="bank">'+digits(players.length)+' من 6 مرشحين</span>'+lobbyTimer+'<span class="moves">'+escape(state.formatLabel??'')+'</span><span class="moves">بدل '+escape(state.swapRuleLabel??'')+'</span><span class="moves">'+escape(state.dealRuleLabel??'')+'</span>':finished?'':'<span class="bank">البنك '+digits(state.deckCount??0)+'</span><span class="moves">'+(isPlaying?'الحركات '+digits(state.moves??0):'فرز')+'</span>')+
     '</div>'+(seating?'<div class="seats">'+seating+'</div>':'<p class="muted-copy">شارك الدعوة مع المرشحين.</p>')+'</section>';
   const handPanel=me&&isPlaying?'<section class="hand-panel hand-dock"><div class="section-title"><h2>يدك <span class="hand-count">'+digits(hand.length)+'</span></h2><small>'+(state.turn===state.me&&!state.pending?'اختر كرتًا':'اضغط الكرت لمعرفة تأثيره')+'</small></div>'+(hand.length?'<div class="hand">'+hand.map((card,index)=>cardMarkup(card,Boolean(previous&&!knownCards.has(card.id)),index)).join('')+'</div>':'<p class="muted-copy">ما عندك كروت في اليد.</p>')+'</section>':'';
   const board=(!lobby||(state.districtMode==='legacy'&&me?.regions?.length))&&!finished?'<section class="hand-panel board-panel" aria-label="المناطق">'+
@@ -652,7 +652,7 @@ function openChoice(choice) {
   const totals = ['pay', 'burnVotes'].includes(choice.type) ? '<p id="selection-total" class="muted-copy" role="status">المجموع المحدد 0 صوت. اختر الأصوات ثم أكّد.</p>' : '';
   byId('action-fields').innerHTML = decisionPreview(state.hand?.find(card=>card.id===choice.card)) + (choice.description ? '<p class="muted-copy">' + escape(choice.description) + '</p>' : '') + fields + totals;
   for(const [i,field] of (choice.fields??[]).entries()){
-    const value=({format:state.format,rule:state.swapRule,seconds:state.moveDuration})[field.name];
+    const value=({format:state.format,rule:state.swapRule,dealRule:state.dealRule,seconds:state.moveDuration})[field.name];
     if(value===undefined)continue;
     const index=field.options.findIndex(o=>o.value===value);
     if(index>=0){const el=byId('action-fields').querySelector('select[name="'+i+'"]');if(el)el.value=String(index);}
