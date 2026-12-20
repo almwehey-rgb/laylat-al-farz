@@ -812,8 +812,8 @@ byId('entry').addEventListener('submit', async event => {
   if (locked) return;
   if(practiceMode&&storageRead(localStorage)&&!window.confirm('بدء تدريب جديد يستبدل التدريب المحفوظ. متابعة؟'))return;
   const fields = new FormData(event.target);
-  const name = fields.get('name').trim();
-  const code = fields.get('code').trim().toUpperCase();
+  const name = String(fields.get('name') ?? '').trim();
+  const code = String(fields.get('code') ?? '').trim().toUpperCase();
   const mode = fields.get('mode') === 'human' ? 'human' : 'auto';
   const op = practiceMode?'create':event.submitter?.value??'join';
   if (!name || (op === 'join' && !code)) {
