@@ -1,6 +1,7 @@
 'use strict';
 
 const byId = id => document.getElementById(id);
+const compactViewport=window.matchMedia('(max-width: 739px)');
 const number = new Intl.NumberFormat('ar-KW', { numberingSystem: 'latn' });
 const digits = value => number.format(value);
 const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({
@@ -143,11 +144,15 @@ function persist(store, value) {
     // The in-memory seat remains usable when browser storage is disabled.
   }
 }
+let statusTimer;
 function status(message = '', tone = '') {
   const connection = byId('connection');
   connection.textContent = message;
   connection.className = 'connection ' + tone;
   connection.hidden = !message;
+  clearTimeout(statusTimer);
+  connection.dataset.notice = ['تم الاتصال بالغرفة.','تمت استعادة مقعدك.'].includes(message) ? 'routine' : '';
+  if(tone==='ok'&&document.body.classList.contains('compact-play')&&connection.dataset.notice!=='routine')statusTimer=setTimeout(()=>{if(connection.textContent===message)connection.hidden=true},3500);
 }
 function busy(value) {
   locked = value;
@@ -206,6 +211,8 @@ function showEntry() {
   if (byId('pocket-clock')) byId('pocket-clock').hidden = true;
   ambience()?.reset();
   document.body.setAttribute('data-phase', 'welcome');
+  document.body.classList.remove('compact-play');
+  if(byId('extras-dialog')?.open)byId('extras-dialog').close();
   clearTimeout(pollTimer);
   session = null;
   state = null;
@@ -526,7 +533,7 @@ function actionHub({ event, turnChanged, pending, active, otherChoices, isJudge,
     (lastCard && !lobby ? '<div class="last-play' + (cardChanged ? ' play-arrival' : '') +
       '"><span>آخر كرت في الساحة</span><strong>' + escape(cardText(lastCard)) + '</strong></div>' : '') +
     (essential.length ? (lobby?'<div class="controls choice-list">'+essential.filter(c=>c.type==='start').map(choiceButton).join('')+'</div>'+ (essential.some(c=>c.type!=='start')?'<details id="lobby-settings" class="lobby-settings"><summary>إعدادات المباراة</summary><div class="controls choice-list">'+essential.filter(c=>c.type!=='start').map(choiceButton).join('')+'</div></details>':''):'<div class="controls choice-list">' + essential.map(choice => choiceButton(choice)).join('') + '</div>') : '') +
-    (areaActions.length ? '<details id="area-actions"><summary>نقل أو حرق أصوات مناطقك</summary><div class="controls">' +
+    (areaActions.length && !document.body.classList.contains('compact-play') ? '<details id="area-actions"><summary>نقل أو حرق أصوات مناطقك</summary><div class="controls">' +
       areaActions.map(choice => choiceButton(choice)).join('') + '</div></details>' : '') +
     '</section>';
 }
@@ -550,7 +557,8 @@ function scoreSection(title, rows, highlight) {
 function render(previous) {
   document.body.setAttribute('data-phase', state.phase);
   const room = byId('room');
-  const expanded = new Set([...room.querySelectorAll('details[open]')].map(item => item.id));
+  const expanded = new Set([...room.querySelectorAll('details[open]'),...byId('extras-content').querySelectorAll('details[open]')].map(item => item.id));
+  const boardScroll=room.querySelector('.game-board')?.scrollTop??0;
   const handPosition=room.querySelector('.hand')?.scrollLeft??0;
   choices = state.choices ?? [];
   if(directChoice&&!choices.some(c=>JSON.stringify(c)===JSON.stringify(directChoice))){
@@ -608,11 +616,14 @@ function render(previous) {
   const finale = state.phase === 'finished' ? '<section class="finale-hero" aria-label="إعلان نتيجة الانتخابات"><div class="finale-emblem">' + iconSvg('count') + '</div><span class="finale-eyebrow">الكلمة الأخيرة للصناديق</span><h2>' + (winners.length > 1 ? 'تعادل في الصدارة' : 'حُسمت الانتخابات') + '</h2><p>' + (winners.length ? winners.map(row=>escape(row.name)).join(' · ') + '</p><strong class="finale-score">' + digits(winners[0].score) + ' <small>صوت</small></strong>' : 'اكتمل الفرز وأُعلنت النتيجة.</p>') + '</section>' : '';
   const previousMatch = lobby && state.previousMatch?.rows?.length ? '<section class="hand-panel previous-match"><details id="previous-match"><summary>نتيجة المباراة السابقة</summary>' + scoreSection('آخر فرز نهائي',state.previousMatch.rows,true) + '</details></section>' : '';
   const isPlaying=state.phase==='playing';
+  const compact=Boolean(isPlaying&&me&&compactViewport.matches);
+  document.body.classList.toggle('compact-play',compact);
+  if(!compact&&byId('extras-dialog').open)byId('extras-dialog').close();
   const latest=state.results?.at(-1);
   const intermission=state.phase==='intermission'&&latest?'<section class="round-reveal"><div class="section-title"><h2>نتيجة الدورة '+digits(latest.cycle)+'</h2><span>تم الفرز</span></div>'+scoreSection('الترتيب',latest.rows,true)+'</section>':'';
   const invitation=practiceMode?'':'<button type="button" class="utility" data-invite>نسخ الدعوة</button><button type="button" class="utility" data-invite-qr>QR</button><a class="utility tv-link" href="/tv.html?room='+encodeURIComponent(session.code)+'" target="_blank" rel="noopener">شاشة العرض</a>';
   const table='<section class="table room-top" aria-label="طاولة الانتخابات"><div class="room-meta"><div class="room-identity"><strong>'+escape(phaseLabels[state.phase])+'</strong><small>'+(practiceMode?'تدريب فردي':(autoJudge?'حكم تلقائي':'حكم بشري')+' · '+escape(session.code))+'</small></div>'+
-    '<div class="room-actions">'+invitation+'</div></div><div class="room-meta compact-meta">'+
+    '<div class="room-actions">'+invitation+'</div>'+(compact?'<div class="compact-table-actions"><span class="bank">البنك '+digits(state.deckCount??0)+'</span><button type="button" class="utility more-button" data-more>المزيد <span aria-hidden="true">⋯</span></button></div>':'')+'</div><div class="room-meta compact-meta">'+
     (lobby?'<span class="bank">'+digits(players.length)+' من 6 مرشحين</span>'+lobbyTimer+'<span class="moves">'+escape(state.formatLabel??'')+'</span><span class="moves">بدل '+escape(state.swapRuleLabel??'')+'</span><span class="moves">'+escape(state.dealRuleLabel??'')+'</span><span class="moves">'+escape(state.deckProfileLabel??'')+'</span>':finished?'':'<span class="bank">البنك '+digits(state.deckCount??0)+'</span><span class="moves">'+(isPlaying?'الحركات '+digits(state.moves??0):'فرز')+'</span>')+
     '</div>'+(seating?'<div class="seats">'+seating+'</div>':'<p class="muted-copy">شارك الدعوة مع المرشحين.</p>')+'</section>';
   const playableCount=hand.filter(c=>choices.some(a=>a.card===c.id)).length;
@@ -624,11 +635,18 @@ function render(previous) {
     (players.length?'<div class="board-legend"><span>● أصوات</span><span>◇ حماية</span><span>×2 دبل</span><span>◌ مسجّلة</span></div>':'')+'</section>':'';
   const hub=(!finished||otherChoices.length)?actionHub({event,turnChanged,pending,active,otherChoices,isJudge,isHost,lobby,lastCard,cardChanged,boardChanged:changedRegions.size>0}):'';
   const historyPanel=finished?scorePanel:state.phase==='intermission'?'':scorePanel?'<details class="history-section" id="history-panel"><summary>نتائج الدورات السابقة</summary>'+scorePanel+'</details>':'';
+  const secondary=(finished?'':activityMarkup(state.activity))+reactionMarkup(newReaction)+historyPanel+
+    (discard.length&&isPlaying?'<section class="hand-panel"><details id="discard"><summary>الساحة المكشوفة · '+digits(discard.length)+'</summary><div class="discards">'+discard.slice().reverse().map(card=>'<span>'+escape(cardText(card))+'</span>').join('')+'</div></details></section>':'');
+  const areaChoices=otherChoices.filter(c=>['move','ownBurn'].includes(c.type));
+  const extras=compact?'<div class="extra-header-actions">'+invitation+'<a class="utility" href="/guide.html" target="_blank" rel="noopener">دليل اللعب</a><a class="utility" href="/tutorial.html" target="_blank" rel="noopener">تعلّم اللعب</a></div>'+
+    (areaChoices.length?'<section class="hand-panel"><details id="extra-area"><summary>نقل أو حرق أصوات مناطقي</summary><div class="controls">'+areaChoices.map(choiceButton).join('')+'</div></details></section>':'')+
+    secondary:'';
+  byId('extras-content').innerHTML=extras;
   room.innerHTML=finale+(finished?scorePanel:'')+previousMatch+table+districtPanel(me)+intermission+
     '<div class="game-grid"><div class="game-board">'+board+
     (reveal?'<section class="hand-panel revealed"><h3>يد '+escape(reveal.name)+'</h3><div class="discards">'+reveal.hand.map(card=>'<span>'+escape(cardText(card))+'</span>').join('')+'</div></section>':'')+'</div><div class="game-side'+(me&&isPlaying?' with-hand':'')+'"><div class="game-controls">'+hub+'</div>'+handPanel+'</div></div>'+
-    '<div class="secondary-panels">'+(finished?'':activityMarkup(state.activity))+reactionMarkup(newReaction)+historyPanel+
-    (discard.length&&isPlaying?'<section class="hand-panel"><details id="discard"><summary>الساحة المكشوفة · '+digits(discard.length)+'</summary><div class="discards">'+discard.slice().reverse().map(card=>'<span>'+escape(cardText(card))+'</span>').join('')+'</div></details></section>':'')+'</div>';
+    (compact?'':'<div class="secondary-panels">'+secondary+'</div>');
+  if(compact&&room.querySelector('.game-board'))room.querySelector('.game-board').scrollTop=boardScroll;
   if(room.querySelector('.hand'))room.querySelector('.hand').scrollLeft=handPosition;
   dockObserver?.disconnect();
   const dock=room.querySelector('.game-side.with-hand');
@@ -706,7 +724,7 @@ function beginDirect(choice){
   if(!['play','steal','allocate','accept','redirect'].includes(choice.type)||!choice.fields?.length||!choice.fields.every(f=>!f.multiple&&['region','target'].includes(f.name)))return false;
   directChoice=choice;directValues={};selectedCard=choice.card?String(choice.card):null;
   render(state);
-  if(innerWidth<740&&directField()?.name==='region')byId('player-board-'+focusedBoard)?.scrollIntoView({block:'nearest',behavior:'smooth'});
+  if(document.body.classList.contains('compact-play')&&directField()?.name==='region'){const panel=byId('room').querySelector('.game-board');if(panel)panel.scrollTop=0;}
   return true;
 }
 function chooseDirect(type,value){
@@ -831,6 +849,8 @@ async function quickAction(action) {
   }
 }
 function roomClick(event) {
+  if(event.target.closest('[data-more]')){if(!byId('extras-dialog').open)byId('extras-dialog').showModal();return;}
+  if(event.target.closest('[data-extra-close]')){byId('extras-dialog').close();return;}
   if (locked) return;
   const modeButton=event.target.closest('[data-district-mode]');
   if(modeButton){
@@ -868,7 +888,7 @@ function roomClick(event) {
   if(seatTarget){
     if(chooseDirect('target',seatTarget.dataset.seat))return;
     focusedBoard=seatTarget.dataset.seat;render(state);
-    if(innerWidth<740)byId('player-board-'+focusedBoard)?.scrollIntoView({block:'nearest',behavior:'smooth'});return;
+    if(document.body.classList.contains('compact-play')){const panel=byId('room').querySelector('.game-board');if(panel)panel.scrollTop=0;}return;
   }
   const choice = event.target.closest('[data-choice]');
   const cardChoice = event.target.closest('[data-card-choice]');
@@ -877,6 +897,7 @@ function roomClick(event) {
   if (needsReconcile && (choice || cardChoice || card || emote)) return;
   if (choice && choices[Number(choice.dataset.choice)]) {
     const selected = choices[Number(choice.dataset.choice)];
+    if(byId('extras-dialog').open)byId('extras-dialog').close();
     if ((selected.type === 'pass'||selected.type==='end'&&state.moves===0) && !selected.fields?.length) {
       const { label, description, fields, ...action } = selected;
       quickAction(action);
@@ -888,9 +909,10 @@ function roomClick(event) {
     openChoice(selection);
   }
   else if (card && !card.disabled) showCard(card.dataset.hand);
-  else if (event.target.closest('[data-invite]')) invite();
-  else if (event.target.closest('[data-invite-qr]')) showInvitationQr();
+  else if (event.target.closest('[data-invite]')) {if(byId('extras-dialog').open)byId('extras-dialog').close();invite();}
+  else if (event.target.closest('[data-invite-qr]')) {if(byId('extras-dialog').open)byId('extras-dialog').close();showInvitationQr();}
   else if (emote && state.canReact && Object.hasOwn(emotes, emote.dataset.emote)) {
+    if(byId('extras-dialog').open)byId('extras-dialog').close();
     quickAction({ type: 'emote', reaction: emote.dataset.emote });
   }
 }
@@ -968,6 +990,8 @@ byId('action-dialog').addEventListener('close', () => {
 });
 byId('cancel-action').onclick = () => byId('action-dialog').close();
 byId('room').onclick = roomClick;
+byId('extras-dialog').onclick = roomClick;
+compactViewport.addEventListener?.('change',()=>{if(state)render(state)});
 byId('action-fields').onclick = roomClick;
 byId('action-fields').addEventListener('change', updateSelectionTotal);
 if (byId('sound-toggle')) byId('sound-toggle').onclick = async () => {
