@@ -103,3 +103,19 @@ main{max-width:1320px}
 @media(max-width:350px){.regions{grid-template-columns:repeat(3,minmax(0,1fr))}.seat-info small{font-size:8px}.hand-dock .card{flex-basis:74px}}
 @media(prefers-reduced-motion:reduce){.region.target,.seat.target{animation:none}}
 @media(max-width:739px){.game-side.with-hand #area-actions{display:block}.game-side.with-hand #area-actions>summary{font-size:10px;padding:3px 0}.game-side.with-hand #area-actions[open] .controls{max-height:100px;overflow:auto}}
+/* Accessibility pass after viewing the rendered table. */
+.welcome-title{grid-row:auto;grid-column:auto}
+#room>.room-top.table{padding:12px 14px;border:1px solid #8eaa8866;border-radius:14px;background:linear-gradient(145deg,#21443f,#132b32);box-shadow:0 6px 26px #0003}
+.action-hub .action-clock,.action-hub .action-clock div,.action-hub .action-clock strong{color:#214932}
+.action-hub .action-clock{border-color:#7ca28a}
+.action-hub .action-clock progress::-webkit-progress-bar{background:#b2c7ae}
+.action-hub .action-clock progress::-webkit-progress-value{background:#397653}
+.action-hub .action-clock progress::-moz-progress-bar{background:#397653}
+.action-hub .action-clock.expiring{background:#f4d7d0;border-color:#bc7366}
+.action-hub .action-clock.expiring div,.action-hub .action-clock.expiring strong{color:#8b3329}
+.action-hub .action-clock.expiring progress::-webkit-progress-bar{background:#d7a59a}
+.action-hub .action-clock.expiring progress::-webkit-progress-value{background:#a64135}
+.action-hub .action-clock.expiring progress::-moz-progress-bar{background:#a64135}
+.board-navigation small,.board-legend{color:#d0e0c7}
+.hand-dock .card .card-type{color:#f0ddb2}
+@media(max-width:739px){#room>.room-top.table{padding:7px 8px;border-radius:10px}.room-meta{padding:2px 0 5px}.room-meta.compact-meta{padding:4px 0 0}.room-identity small{font-size:10px}.welcome-title{grid-row:auto;grid-column:auto}}

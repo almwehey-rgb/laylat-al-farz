@@ -62,3 +62,40 @@ test('timeout pays minimum face value and avoids burning 500 when 100 is availab
  assert(target.regions[0].cards.some(c=>c.id==='v500'));
  assert(!target.regions[0].cards.some(c=>c.id==='v100'));
 });
+test('three independent clients, simultaneous joins, manual reservation, stale conflict, idempotency and reconnect',async()=>{
+ const {createHandler}=require('../api/room.js'),{randomUUID}=require('node:crypto');
+ const rows=new Map();
+ const store=async(op,code,revision,state)=>{
+  await new Promise(r=>setImmediate(r));
+  if(op==='create'){if(rows.has(code))return false;rows.set(code,{state:structuredClone(state),revision:1});return true;}
+  if(op==='read')return rows.has(code)?structuredClone(rows.get(code)):null;
+  if(op==='write'){if(rows.get(code)?.revision!==revision)return false;rows.set(code,{state:structuredClone(state),revision:revision+1});return true;}
+ };
+ const api=createHandler(store),request=body=>new Promise(resolve=>api({method:'POST',body},{setHeader(){},status(code){this.code=code;return this},json(data){resolve({status:this.code,data});}}));
+ const host=(await request({op:'create',mode:'auto',name:'Host'})).data,code=host.code;
+ const joins=await Promise.all(['Badr','Faisal'].map(name=>request({op:'join',code,name})));
+ assert(joins.every(r=>r.status===200));const users=[host,...joins.map(x=>x.data)];
+ const get=u=>request({op:'get',code,token:u.token});
+ const act=(u,action,requestId=randomUUID())=>request({op:'act',code,token:u.token,action,requestId});
+ const manual=await act(host,{type:'setDistrictMode',districtMode:'manual'});assert.equal(manual.status,200);
+ assert.equal((await request({op:'join',code,name:'Late'})).status,409);
+ const conflict=await Promise.all(users.slice(0,2).map(u=>act(u,{type:'districts',districts:[0,1,2,3,4,5,6,7]})));
+ assert.equal(conflict.filter(r=>r.status===200).length,1);assert(conflict.some(r=>[409,422].includes(r.status)));
+ for(const u of users){
+  const view=(await get(u)).data.state,me=view.players.find(p=>p.id===view.me);
+  if(me.regions.length===view.districtLimit)continue;
+  const c=view.choices.find(c=>c.type==='districts');
+  assert.equal((await act(u,{type:'districts',districts:c.fields[0].options.slice(0,view.districtLimit).map(o=>o.value)})).status,200);
+ }
+ const start=(await get(host)).data.state.choices.find(c=>c.type==='start');assert(start);
+ const r=await act(host,{type:'start',first:host.state.me});assert.equal(r.status,200);
+ const before=(await get(host)).data.state;
+ const vote=before.choices.find(c=>c.type==='play'&&before.hand.find(h=>h.id===c.card)?.key==='vote');assert(vote);
+ const a={type:'play',card:vote.card,turnId:vote.turnId,region:vote.fields[0].options[0].value},id=randomUUID();
+ const result=await act(host,a,id);assert.equal(result.status,200);
+ const duplicate=await act(host,a,id);assert.equal(duplicate.status,200);assert.equal(duplicate.data.state.moves,result.data.state.moves);
+ const other=(await get(users[1])).data.state;
+ assert.equal(other.hand.length,5);assert.equal(other.players.find(p=>p.id===host.state.me).handCount,6);
+ assert(!other.hand.some(c=>c.id===vote.card));
+ const reconnected=await get(host);assert.equal(reconnected.status,200);assert.deepEqual(reconnected.data.state.hand,result.data.state.hand);
+});
