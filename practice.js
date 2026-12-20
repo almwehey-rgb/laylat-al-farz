@@ -18,7 +18,7 @@ function result(){return {code:'PRACTICE',token:'practice',state:E.view(game,hum
 function create(name,participants=3,difficulty='normal'){
   const count=Math.max(3,Math.min(6,Number(participants)||3));
   const me={id:PLAYER,name,role:'player',seenAt:Date.now()};
-  game={practice:true,mode:'auto',phase:'lobby',host:me,judge:{id:'auto',name:'الحكم الآلي',role:'judge',auto:true},players:[me,...names.slice(0,count-1).map((name,i)=>({id:'bot-'+i,name:name===me.name?name+' (آلي)':name,role:'player'}))],format:'quick',swapRule:'balanced',districtMode:'undecided',dealRule:'balanced',difficulty:['easy','normal','hard'].includes(difficulty)?difficulty:'normal',moveDuration:60,gameRevision:0};
+  game={practice:true,mode:'auto',phase:'lobby',host:me,judge:{id:'auto',name:'الحكم الآلي',role:'judge',auto:true},players:[me,...names.slice(0,count-1).map((name,i)=>({id:'bot-'+i,name:name===me.name?name+' (آلي)':name,role:'player'}))],format:'quick',swapRule:'balanced',districtMode:'undecided',dealRule:'balanced',deckProfile:'balanced',difficulty:['easy','normal','hard'].includes(difficulty)?difficulty:'normal',moveDuration:60,gameRevision:0};
   E.normalize(game);save();return result();
 }
 function actionFrom(choice,values={}){
@@ -58,7 +58,7 @@ function targetId(choice,view){
     return pointsOf(other);
   });
 }
-function botAction(view){
+function botAction(view,difficulty='normal'){
   const choices=view.choices;
   if(!choices.length)return null;
   const own=view.players.find(p=>p.id===view.me);
@@ -102,10 +102,10 @@ function botAction(view){
       }
     };
     const ranked=[...choices].sort((a,b)=>rank(b)-rank(a));
-    if(game.difficulty==='easy'){
+    if(difficulty==='easy'){
       const playable=ranked.filter(c=>c.type==='play'&&rank(c)>0);
       chosen=playable.length?playable[Math.floor(Math.random()*Math.min(playable.length,4))]:ranked[0];
-    }else if(game.difficulty==='hard'){
+    }else if(difficulty==='hard'){
       const threats=Math.max(0,...view.players.filter(p=>p.id!==view.me).map(pointsOf));
       const hardRank=c=>rank(c)+(keyFor(c)==='protect'&&pointsOf(own)>100?12:0)+(keyFor(c)==='rest'&&threats>pointsOf(own)?10:0)+(keyFor(c)==='double'&&pointsOf(own)>100?8:0);
       chosen=ranked.sort((a,b)=>hardRank(b)-hardRank(a))[0];
@@ -140,7 +140,7 @@ function advanceBot(){
   const candidates=game.pending?game.players.filter(p=>p.id!==PLAYER):game.players.filter(p=>p.id!==PLAYER&&p.id===game.turn);
   for(const bot of candidates){
     const view=E.view(game,bot);
-    const action=botAction(view);
+    const action=botAction(view,game.difficulty);
     if(!action)continue;
     try{E.act(game,bot,action);game.gameRevision++;return true;}catch(error){
       console.warn('Practice decision skipped',error.message);
@@ -177,5 +177,5 @@ async function request(op,input){
     game.gameRevision++;save();return result();
   }catch(error){throw problem(error.message);}
 }
-root.ElectionPractice={request};
+root.ElectionPractice={request,chooseAction:botAction};
 })(window);

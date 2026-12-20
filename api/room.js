@@ -65,7 +65,7 @@ function createHandler(store = storage) {
           ? { phase: 'lobby', mode, judge: { id: 'auto', name: 'الحكم الآلي', role: 'judge', auto: true },
               host: { id, name }, players: [actor] }
           : { phase: 'lobby', mode, judge: actor, players: [] };
-        state.format='standard'; state.swapRule='balanced'; state.districtMode='undecided'; state.dealRule='balanced';
+        state.format='standard'; state.swapRule='balanced'; state.districtMode='undecided'; state.dealRule='balanced'; state.deckProfile='balanced';
         engine.normalize(state);
         for (let attempt = 0; attempt < 5; attempt++) {
           const code = Array.from({length: 6}, () => alphabet[randomInt(alphabet.length)]).join('');
