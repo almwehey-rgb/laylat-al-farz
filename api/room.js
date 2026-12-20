@@ -32,7 +32,7 @@ function createHandler(store = storage) {
       }
       if (!input || typeof input !== 'object' || Array.isArray(input)) throw problem(400, 'الطلب غير صالح.');
       const { op, action } = input;
-      if (!['create', 'join', 'get', 'act'].includes(op)) throw problem(400, 'الطلب غير صالح.');
+      if (!['create', 'join', 'get', 'act', 'spectate'].includes(op)) throw problem(400, 'الطلب غير صالح.');
       if (op === 'act' && (!action || typeof action !== 'object' || Array.isArray(action))) throw problem(400, 'الحركة غير صالحة.');
       if (op === 'act' && input.requestId !== undefined &&
           (typeof input.requestId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.requestId)))
@@ -41,17 +41,31 @@ function createHandler(store = storage) {
       const fingerprint = requestId ? hash(JSON.stringify(canonical(action))) : undefined;
       const name = typeof input.name === 'string' ? input.name.trim() : '';
       if ((op === 'create' || op === 'join') && (!name || name.length > 24)) throw problem(400, 'اكتب اسمًا من 1 إلى 24 حرفًا.');
+      if(op==='spectate'){
+        const code=typeof input.code==='string'?input.code.trim().toUpperCase():'';
+        if(code.length!==6||[...code].some(c=>!alphabet.includes(c)))throw problem(400,'كود الغرفة غير صالح.');
+        const record=await store('read',code);
+        if(!record)throw problem(404,'الغرفة غير موجودة أو انتهت.');
+        // Public board only: no participant token, choices, hand or secret ledger.
+        const view=engine.view(record.state,{id:'spectator',name:'شاشة العرض'});
+        return res.status(200).json({code,state:{phase:view.phase,mode:view.mode,cycle:view.cycle,cycles:view.cycles,
+          plannedCycles:view.plannedCycles,formatLabel:view.formatLabel,swapRuleLabel:view.swapRuleLabel,turn:view.turn,
+          deckCount:view.deckCount,moves:view.moves,players:view.players,notice:view.notice,pending:view.pending,
+          results:view.results,ledger:view.phase==='finished'?view.ledger:undefined,activity:view.activity,serverNow:view.serverNow,
+          turnAt:view.turnAt,moveDeadline:view.moveDeadline,nextAt:view.nextAt,paused:view.paused}});
+      }
       const token = op === 'create' || op === 'join' ? randomBytes(32).toString('hex') : input.token;
       if (typeof token !== 'string' || !/^[0-9a-f]{64}$/.test(token)) throw problem(401, 'ارجع للغرفة باستخدام جلسة دخولك.');
       const id = hash(token);
       if (op === 'create') {
         const mode = input.mode ?? 'human';
         if (mode !== 'auto' && mode !== 'human') throw problem(400, 'اختر نوع الحكم.');
-        const actor = { id, name, role: mode === 'auto' ? 'player' : 'judge' };
+        const actor = { id, name, role: mode === 'auto' ? 'player' : 'judge', seenAt: Date.now() };
         const state = mode === 'auto'
           ? { phase: 'lobby', mode, judge: { id: 'auto', name: 'الحكم الآلي', role: 'judge', auto: true },
               host: { id, name }, players: [actor] }
           : { phase: 'lobby', mode, judge: actor, players: [] };
+        state.format='standard'; state.swapRule='balanced';
         engine.normalize(state);
         for (let attempt = 0; attempt < 5; attempt++) {
           const code = Array.from({length: 6}, () => alphabet[randomInt(alphabet.length)]).join('');
@@ -77,12 +91,17 @@ function createHandler(store = storage) {
           if (state.phase !== 'lobby') throw problem(409, 'المباراة بدأت.');
           if (state.players.length >= 6) throw problem(409, 'الغرفة ممتلئة.');
           if (members.some(player => player.name === name)) throw problem(409, 'الاسم مستخدم بالغرفة.');
-          actor = { id, name, role: 'player' };
+          actor = { id, name, role: 'player', seenAt: Date.now() };
           state.players.push(actor);
         } else {
           actor = members.find(player => player.id === id);
           if (!actor) throw problem(401, 'جلسة دخولك غير صالحة.');
           let normalized = engine.normalize(state);
+          // Share only coarse connectivity, and throttle writes so presence does
+          // not compete with game moves on every poll.
+          if(actor.role==='player' && Date.now()-(actor.seenAt??0)>=20000){
+            actor.seenAt=Date.now();normalized=true;
+          }
           const receipt = requestId && state.actionReceipts?.find(item => item.actor === id && item.id === requestId);
           if (receipt && receipt.fingerprint !== fingerprint) throw problem(409, 'هذا التأكيد مستخدم لحركة مختلفة. حدّث الطاولة.');
           const concurrentAid = taggedResponse && retryGameRevision !== undefined && gameRevision === retryGameRevision + 1;
