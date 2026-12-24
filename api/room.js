@@ -79,8 +79,17 @@ function createHandler(store = storage) {
       const sameOffer = op === 'act' && ['accept', 'intervene'].includes(action?.type) && typeof action.offer === 'string';
       const taggedResponse = op === 'act' && action?.type === 'respond' && typeof action.response === 'string' &&
         typeof action.side === 'string' && Number.isInteger(action.step);
-      let retryGameRevision;
-      for (let attempt = 0; attempt < 5; attempt++) {
+      let retryGameRevision, initialDraft;
+      // A group may scan the same QR or reserve districts at once. Stagger
+      // conflicting writes and always recheck eligibility on the latest lobby.
+      const reserving = op === 'act' && action.type === 'districts';
+      const lobbyWrite = op === 'join' || reserving;
+      const retryDeadline = Date.now() + 9000;
+      for (let attempt = 0; lobbyWrite ? Date.now() < retryDeadline : attempt < 5; attempt++) {
+        if (lobbyWrite && attempt) {
+          const delay = randomInt(15, Math.min(600, 60 * attempt));
+          await new Promise(resolve => setTimeout(resolve, delay));
+        }
         const record = await store('read', code);
         if (!record) throw problem(404, 'الغرفة غير موجودة أو انتهت.');
         const state = record.state;
@@ -90,7 +99,6 @@ function createHandler(store = storage) {
         if (op === 'join') {
           if (state.phase !== 'lobby') throw problem(409, 'المباراة بدأت.');
           if (state.districtMode==='manual') throw problem(409, 'بدأ اختيار المناطق. اطلب من صاحب الغرفة إعادة فتح الانتظار.');
-          if (state.players.length >= 6) throw problem(409, 'الغرفة ممتلئة.');
           if (members.some(player => player.name === name)) throw problem(409, 'الاسم مستخدم بالغرفة.');
           actor = { id, name, role: 'player', seenAt: Date.now() };
           state.players.push(actor);
@@ -105,8 +113,13 @@ function createHandler(store = storage) {
           }
           const receipt = requestId && state.actionReceipts?.find(item => item.actor === id && item.id === requestId);
           if (receipt && receipt.fingerprint !== fingerprint) throw problem(409, 'هذا التأكيد مستخدم لحركة مختلفة. حدّث الطاولة.');
+          // Only an initial reservation can cross an unrelated revision. Never
+          // replace a newer pick, or replay a pick after the host reopened entry.
+          if (reserving && attempt === 0 && !actor.districts?.length) initialDraft = state.districtDraft;
+          const sameDraft = initialDraft && state.phase === 'lobby' && state.districtMode === 'manual' &&
+            state.districtDraft === initialDraft && !actor.districts?.length;
           const concurrentAid = taggedResponse && retryGameRevision !== undefined && gameRevision === retryGameRevision + 1;
-          if (!receipt && retryGameRevision !== undefined && retryGameRevision !== gameRevision && !concurrentAid)
+          if (!receipt && retryGameRevision !== undefined && retryGameRevision !== gameRevision && !concurrentAid && !sameDraft)
             throw problem(409, 'تغيّرت حالة الغرفة. حدّث الطاولة وجرّب الحركة مرة ثانية.');
           if (engine.tick(state)) {
             state.gameRevision = gameRevision + 1;

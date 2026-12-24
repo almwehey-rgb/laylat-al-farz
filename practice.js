@@ -3,33 +3,59 @@
 const E=root.ElectionEngine;
 const KEY='laylat-practice-v2';
 const PLAYER='practice-player';
-const names=['بدر','فيصل','نورة','فهد','ريم'];
+const names=['بدر','فيصل','نورة','فهد','ريم','يوسف','مريم','حمد','شيخة','جاسم','سارة','سالم','دلال','ناصر','لولو','خالد','دانة','عبدالله','هند','راشد'];
 let game=null;
 const problem=(message,status=422)=>Object.assign(new Error(message),{status});
+const storageProblem=()=>problem('مساحة المتصفح ما تكفي لحفظ هذا التدريب. جرّب عددًا أقل من المرشحين.');
+// Before allocating a user-sized array, check whether even the opening cards
+// would fit a typical 5 MiB localStorage save. Actual quota is checked on write.
+const cardBytes=2*JSON.stringify({id:'0'.repeat(36),key:'vote'}).length;
 function load(){
   if(game)return game;
   try{const saved=JSON.parse(localStorage.getItem(KEY));if(saved?.practice&&saved.players?.some(p=>p.id===PLAYER))game=saved;}catch{}
   if(game)E.normalize(game);
   return game;
 }
-function save(){try{localStorage.setItem(KEY,JSON.stringify(game));}catch{}}
+function save(state=game){
+  try{localStorage.setItem(KEY,JSON.stringify(state));}
+  catch(error){
+    if(error.name==='QuotaExceededError'||error.name==='NS_ERROR_DOM_QUOTA_REACHED'){
+      // setItem is atomic. Reload the previous good save on the next request.
+      game=null;
+      throw storageProblem();
+    }
+    // A browser with storage turned off can still use this tab in memory.
+  }
+}
 const human=()=>game.players.find(p=>p.id===PLAYER);
 function result(){return {code:'PRACTICE',token:'practice',state:E.view(game,human())};}
 function create(name,participants=3,difficulty='normal'){
-  const count=Math.max(3,Math.min(6,Number(participants)||3));
+  const count=Number(participants);
+  if(!Number.isSafeInteger(count)||count<3)throw problem('أدخل عددًا صحيحًا من ٣ مرشحين أو أكثر.');
+  if(E.bankSize({format:'quick',players:{length:count}})*cardBytes>5*1024*1024)throw storageProblem();
   const me={id:PLAYER,name,role:'player',seenAt:Date.now()};
-  game={practice:true,mode:'auto',phase:'lobby',host:me,judge:{id:'auto',name:'الحكم الآلي',role:'judge',auto:true},players:[me,...names.slice(0,count-1).map((name,i)=>({id:'bot-'+i,name:name===me.name?name+' (آلي)':name,role:'player'}))],format:'quick',swapRule:'balanced',districtMode:'undecided',dealRule:'balanced',deckProfile:'balanced',difficulty:['easy','normal','hard'].includes(difficulty)?difficulty:'normal',moveDuration:60,gameRevision:0};
-  E.normalize(game);save();return result();
+  const players=[me];
+  for(let i=0;i<count-1;i++){
+    const suffix=i<names.length?'':' '+(Math.floor(i/names.length)+1);
+    const botName=names[i%names.length]+suffix;
+    players.push({id:'bot-'+i,name:botName===me.name?botName+' (آلي)':botName,role:'player'});
+  }
+  const next={practice:true,mode:'auto',phase:'lobby',host:me,judge:{id:'auto',name:'الحكم الآلي',role:'judge',auto:true},players,format:'quick',swapRule:'balanced',districtMode:'undecided',dealRule:'balanced',deckProfile:'balanced',difficulty:['easy','normal','hard'].includes(difficulty)?difficulty:'normal',moveDuration:60,gameRevision:0};
+  E.normalize(next);save(next);game=next;return result();
 }
 function actionFrom(choice,values={}){
   const {label,description,fields,...action}=choice;
   for(const f of fields)action[f.name]=values[f.name]??(f.multiple?f.options.map(o=>o.value):f.options[0]?.value);
   return action;
 }
-const regionOf=(view,id)=>view.players.flatMap(p=>p.regions).find(r=>r.id===id);
 const pointsOf=p=>p?.boardScore??0;
 function chooseOption(options,fn){
-  return [...options].sort((a,b)=>fn(b)-fn(a))[0]?.value;
+  let best,score=-Infinity;
+  for(const option of options){
+    const n=fn(option);
+    if(n>score){best=option;score=n;}
+  }
+  return best?.value;
 }
 function minVotes(field,minimum){
   const cards=field.options.map(o=>({value:o.value,n:Number(o.label.match(/ · (\d+)$/)?.[1]??0)}));
@@ -47,12 +73,12 @@ function minVotes(field,minimum){
   const reachable=[...best.keys()].filter(n=>n>=minimum).sort((a,b)=>a-b);
   return best.get(reachable[0])??cards.map(c=>c.value);
 }
-function targetId(choice,view){
+function targetId(choice,view,players){
   const field=choice.fields.find(f=>f.name==='target');
   if(!field)return null;
   const key=choice.as??view.hand.find(c=>c.id===choice.card)?.key;
   return chooseOption(field.options,o=>{
-    const other=view.players.find(p=>p.id===o.value);
+    const other=players.get(o.value);
     if(key==='swap')return Math.max(0,...other.regions.filter(r=>!r.locked&&r.votes?.length).map(r=>r.score??0));
     if(key==='burnCard'||key==='exchange')return (other?.handCount??0)*60+pointsOf(other)/4;
     return pointsOf(other);
@@ -61,7 +87,10 @@ function targetId(choice,view){
 function botAction(view,difficulty='normal'){
   const choices=view.choices;
   if(!choices.length)return null;
-  const own=view.players.find(p=>p.id===view.me);
+  const players=new Map(view.players.map(p=>[p.id,p]));
+  const regionsById=new Map();
+  for(const p of view.players)for(const r of p.regions)regionsById.set(r.id,r);
+  const own=players.get(view.me);
   const keyFor=c=>c.as??view.hand.find(h=>h.id===c.card)?.key;
   let chosen;
   if(view.pending){
@@ -75,11 +104,11 @@ function botAction(view,difficulty='normal'){
       if(c.type!=='play')return -8;
       const key=keyFor(c),card=view.hand.find(h=>h.id===c.card);
       const regions=c.fields.find(f=>f.name==='region')?.options??[];
-      const best=Math.max(0,...regions.map(o=>regionOf(view,o.value)?.score??0));
-      const target=view.players.find(p=>p.id===targetId(c,view));
+      const best=Math.max(0,...regions.map(o=>regionsById.get(o.value)?.score??0));
+      const target=players.get(targetId(c,view,players));
       if(typeof key==='number'||key==='vote'){
         const value=typeof key==='number'?key:card?.value??0;
-        return value===0?-1:12+value/14+(regions.some(o=>regionOf(view,o.value)?.double)?12:0);
+        return value===0?-1:12+value/14+(regions.some(o=>regionsById.get(o.value)?.double)?12:0);
       }
       switch(key){
         case 'double':return best/12+4;
@@ -101,13 +130,14 @@ function botAction(view,difficulty='normal'){
         default:return 5;
       }
     };
-    const ranked=[...choices].sort((a,b)=>rank(b)-rank(a));
+    const scores=new Map(choices.map(c=>[c,rank(c)]));
+    const ranked=[...choices].sort((a,b)=>scores.get(b)-scores.get(a));
     if(difficulty==='easy'){
-      const playable=ranked.filter(c=>c.type==='play'&&rank(c)>0);
+      const playable=ranked.filter(c=>c.type==='play'&&scores.get(c)>0);
       chosen=playable.length?playable[Math.floor(Math.random()*Math.min(playable.length,4))]:ranked[0];
     }else if(difficulty==='hard'){
       const threats=Math.max(0,...view.players.filter(p=>p.id!==view.me).map(pointsOf));
-      const hardRank=c=>rank(c)+(keyFor(c)==='protect'&&pointsOf(own)>100?12:0)+(keyFor(c)==='rest'&&threats>pointsOf(own)?10:0)+(keyFor(c)==='double'&&pointsOf(own)>100?8:0);
+      const hardRank=c=>scores.get(c)+(keyFor(c)==='protect'&&pointsOf(own)>100?12:0)+(keyFor(c)==='rest'&&threats>pointsOf(own)?10:0)+(keyFor(c)==='double'&&pointsOf(own)>100?8:0);
       chosen=ranked.sort((a,b)=>hardRank(b)-hardRank(a))[0];
     }else chosen=ranked[0];
   }
@@ -117,10 +147,10 @@ function botAction(view,difficulty='normal'){
     if(f.multiple&&['burnVotes','pay'].includes(chosen.type)){
       values[f.name]=minVotes(f,Number(chosen.label.match(/\d+/)?.[0]??100));continue;
     }
-    if(f.name==='target'){values[f.name]=targetId(chosen,view)??f.options[0].value;continue;}
+    if(f.name==='target'){values[f.name]=targetId(chosen,view,players)??f.options[0].value;continue;}
     if(f.name==='region'||f.name==='to'){
       values[f.name]=chooseOption(f.options,o=>{
-        const r=regionOf(view,o.value);
+        const r=regionsById.get(o.value);
         if(!r)return 0;
         if(['steal','accept'].includes(chosen.type)||['double','protect','swap'].includes(key))return r.score??0;
         return (r.double?1000:0)+(r.protected?150:0)+(r.score??0)/8-(r.votes?.length??0)*2;
@@ -137,8 +167,13 @@ function botAction(view,difficulty='normal'){
 }
 function advanceBot(){
   if(game.phase!=='playing')return false;
-  const candidates=game.pending?game.players.filter(p=>p.id!==PLAYER):game.players.filter(p=>p.id!==PLAYER&&p.id===game.turn);
-  for(const bot of candidates){
+  const pending=game.pending;
+  const chooser=!pending?game.turn:pending.kind==='redirect'?pending.swap.source:pending.chooser;
+  const passed=new Set(pending?.passed);
+  for(const bot of game.players){
+    if(bot.id===PLAYER||bot.out||(chooser&&bot.id!==chooser))continue;
+    if(pending?.kind==='vote'&&Object.hasOwn(pending.votes,bot.id))continue;
+    if(passed.has(bot.id)&&pending.swap?.target!==bot.id)continue;
     const view=E.view(game,bot);
     const action=botAction(view,game.difficulty);
     if(!action)continue;
@@ -154,9 +189,19 @@ async function request(op,input){
   if(op==='create')return create(input.name||'أنت',input.participants,input.difficulty);
   if(!load())throw problem('لا يوجد تدريب محفوظ. ابدأ تدريبًا جديدًا.',404);
   if(op==='get'){
+    const previous=game.gameRevision;
     if(E.tick(game))game.gameRevision++;
-    else advanceBot();
-    save();return result();
+    else{
+      // Keep the wait between human turns manageable without blocking the UI.
+      const steps=Math.ceil(game.players.length/6),until=Date.now()+16;
+      for(let i=0;i<steps;i++){
+        const pending=game.pending;
+        if(!advanceBot()||Date.now()>=until)break;
+        if(game.pending&&game.pending!==pending&&E.view(game,human()).choices.length)break;
+      }
+    }
+    if(game.gameRevision!==previous)save();
+    return result();
   }
   if(op!=='act')throw problem('التدريب فردي ولا يحتاج دعوة.');
   if(E.tick(game)){game.gameRevision++;save();throw problem('انتهت المهلة. حدّث الطاولة.',409);}
@@ -166,12 +211,8 @@ async function request(op,input){
       E.act(game,human(),input.action);
       // Leave every district available to the human until they confirm.
       if(input.action.type==='districts'&&game.districtMode==='manual'){
-        for(const bot of game.players.filter(p=>p.id!==PLAYER)){
-          const v=E.view(game,bot), c=v.choices.find(c=>c.type==='districts');
-          if(!c)continue;
-          const candidates=[...c.fields[0].options].sort(()=>Math.random()-.5);
-          E.act(game,bot,actionFrom(c,{districts:candidates.slice(0,v.districtLimit).map(o=>o.value)}));
-        }
+        for(const bot of game.players)if(bot.id!==PLAYER)bot.districts=[];
+        E.fillDistricts(game);
       }
     }
     game.gameRevision++;save();return result();

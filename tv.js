@@ -1,7 +1,8 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const number=n=>new Intl.NumberFormat('ar-KW',{numberingSystem:'latn'}).format(n??0);
+const formatter=new Intl.NumberFormat('ar-KW',{numberingSystem:'latn'});
+const number=n=>formatter.format(n??0);
 let code=null, state=null, signature='', offset=0,timer=null,busy=false;
 function draw(s){
   const active=s.players.find(p=>p.id===s.turn);
@@ -11,7 +12,7 @@ function draw(s){
   const rows=s.phase==='finished'?s.ledger:s.phase==='intermission'?s.results?.at(-1)?.rows:null;
   const results=rows?.length?'<div class="results">'+rows.map(r=>'<div class="result'+(r.score===rows[0].score?' winner':'')+'"><strong>'+esc(r.name)+'</strong><span>'+number(r.score)+' صوت</span></div>').join('')+'</div>':'';
   const players=s.players.map(p=>'<article class="player'+(p.id===s.turn?' active':'')+(p.out?' out':'')+'"><div class="player-head"><div><h3>'+esc(p.name)+'</h3><p class="small">'+number(p.handCount)+' كروت'+(p.id===s.turn?' · يلعب الآن':'')+(p.online===false?' · غير متصل':'')+(p.out?' · خارج الدورة':'')+(p.immunity?' · حصانة '+number(p.immunity):'')+'</p></div><span class="player-score">'+number(p.boardScore)+'</span></div><div class="regions">'+p.regions.map(r=>'<div class="region'+(r.locked?' locked':'')+'">'+esc(r.name)+'<strong>'+number(r.score)+'</strong><em>'+(r.locked?'مسجّلة':number(r.votes?.length)+'/4')+(r.double?' · ×2':'')+(r.protected?' · محمية':'')+'</em></div>').join('')+'</div></article>').join('');
-  $('display').innerHTML='<div class="headerline"><div><h2>'+esc(heading)+'</h2><p class="small">الغرفة '+esc(code)+' · '+esc(s.formatLabel)+' · بدل '+esc(s.swapRuleLabel)+' · البنك '+number(s.deckCount)+'</p></div><span class="clock" id="clock"></span></div><div class="event"><h3>'+esc(s.paused?'متوقف':pending?.label??(active?'الدور على '+active.name:heading))+'</h3><p>'+esc(detail)+'</p>'+(pending?.chain?.length?'<p>'+pending.chain.map(r=>esc(r.name)+' · '+esc(r.card)).join(' ← ')+'</p>':'')+'</div>'+results+(s.phase!=='finished'?'<div class="player-grid">'+players+'</div>':'')+'<div class="history">'+(s.activity??[]).slice(-4).reverse().map(a=>'<p>'+esc(a.text)+'</p>').join('')+'</div>';
+  $('display').innerHTML='<div class="headerline"><div><h2>'+esc(heading)+'</h2><p class="small">الغرفة '+esc(code)+' · '+esc(s.formatLabel)+' · بدل '+esc(s.swapRuleLabel)+' · عدد المرشحين '+number(s.players.length)+(s.phase==='lobby'?'':' · البنك '+number(s.deckCount))+'</p></div><span class="clock" id="clock"></span></div><div class="event"><h3>'+esc(s.paused?'متوقف':pending?.label??(active?'الدور على '+active.name:heading))+'</h3><p>'+esc(detail)+'</p>'+(pending?.chain?.length?'<p>'+pending.chain.map(r=>esc(r.name)+' · '+esc(r.card)).join(' ← ')+'</p>':'')+'</div>'+results+(s.phase!=='finished'?'<div class="player-grid">'+players+'</div>':'')+'<div class="history">'+(s.activity??[]).slice(-4).reverse().map(a=>'<p>'+esc(a.text)+'</p>').join('')+'</div>';
   updateClock();
 }
 function updateClock(){if(!state||!$('clock'))return;const deadline=state.pending?.deadline??(state.phase==='intermission'?state.nextAt:state.moveDeadline);$('clock').textContent=state.paused?'متوقف':Number.isFinite(deadline)?number(Math.max(0,Math.ceil((deadline-Date.now()-offset)/1000)))+' ث':'';}

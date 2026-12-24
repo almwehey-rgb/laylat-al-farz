@@ -1,4 +1,4 @@
-/* Phone play screen: one viewport; only the board and hand may scroll. */
+/* Phone play screen with independent board, roster and hand scrolling. */
 #extras-dialog{width:min(calc(100% - 24px),480px);max-height:min(80dvh,700px);padding:14px;border-radius:16px;background:#142d32;border:1px solid #a7aa7b;color:#f1e5c8;box-shadow:0 14px 55px #0008;overflow:auto}
 #extras-dialog::backdrop{background:#061219b5}
 .extras-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
@@ -180,4 +180,21 @@
  body.compact-play .region .region-name{font-size:11px}
  body.compact-play .region .region-score{font-size:20px}
  body.compact-play .hand-dock .card{height:85px}
+}
+
+/* Keep room actions and the board accessible as the roster and district pool grow. */
+.seats.large-roster,.draft-grid:has(>:nth-child(26)){
+  max-height:clamp(142px,28dvh,285px);
+  overflow-y:auto;
+  scrollbar-width:thin;
+  scrollbar-color:#8ea990 #142f32;
+  padding:7px 5px 5px;
+}
+.draft-grid:has(>:nth-child(26)){max-height:clamp(186px,40dvh,410px)}
+.draft-tile small,.seat-info strong,.region-heading h3{overflow-wrap:anywhere}
+.regions:has(>:nth-child(3):last-child){grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:739px){
+  body.compact-play .seats.large-roster{max-height:clamp(60px,17dvh,110px);overscroll-behavior:contain}
+  body.compact-play .regions:has(>:nth-child(3):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
+  body.compact-play .regions:has(>:nth-child(3):last-child) .region:last-child{grid-column:1/-1}
 }
