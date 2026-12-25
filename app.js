@@ -606,13 +606,30 @@ function refreshInfo(previous){
   else if(state.inspection&&previous?.inspection?.until!==state.inspection.until)tableInfo('cards');
   else if(dialog.open)tableInfo(showing);
 }
+function seatDetails(p){
+  const count=p.handCount??0;
+  const hand=count===1?'كرت واحد':count===2?'كرتين':digits(count)+(count>10?' كرت':' كروت');
+  const flags=[p.out?'خارج الدورة':'',p.online===false?'غير متصل':'',p.immunity?'حصانة '+digits(p.immunity):'',
+    p.rest?(balancedTable()?'حركة واحدة':'موقوف'):'',p.muted?'صامت':''].filter(Boolean);
+  const mine=p.id===state.me&&p.name!=='أنت';
+  const full=[hand,...flags,mine?'أنت':''].filter(Boolean).join(' · ');
+  return {full,short:flags[0]||(mine?hand+' · أنت':hand),special:flags.length>0};
+}
 function seat(player, turnChanged, targets) {
   const active=player.id===state.turn, eligible=targets?.has(player.id);
   const picked=directValues.target===player.id, viewing=focusedBoard===player.id;
   const lobby=state.phase==='lobby';
-  const status=[player.id===state.me&&player.name!=='أنت'?'أنت':'',player.out?'خارج الدورة':'',player.online===false?'غير متصل':'',
-    player.muted?'صامت':'',player.immunity?'حصانة '+digits(player.immunity):'',player.rest?(balancedTable()?'حركة واحدة':'موقوف'):''].filter(Boolean).join(' · ');
-  return '<button type="button" class="seat'+(active?' active':'')+(active&&turnChanged?' turn-arrival':'')+(eligible?' target':'')+(picked?' chosen':'')+(viewing?' viewing':'')+'" data-seat="'+escape(player.id)+'" '+(eligible?'aria-label="استهداف '+escape(player.name)+'"':'aria-pressed="'+viewing+'" aria-label="عرض مناطق '+escape(player.name)+'"')+'><span class="seat-avatar" aria-hidden="true">'+escape(player.name.trim().slice(0,1))+'<i class="'+(player.online===false?'offline':'')+'"></i></span><span class="seat-info"><strong>'+escape(player.name)+'</strong><small>'+(lobby?(state.districtMode==='manual'?digits(player.regions?.length??0)+' / '+digits(state.districtLimit)+' مناطق':player.online===false?'بانتظار الرجوع':'متصل بالغرفة'):digits(player.handCount??0)+' كروت')+(status?' · '+escape(status):'')+'</small></span><span class="seat-score"><b>'+digits(player.boardScore??0)+'</b><small>مفتوحة</small></span>'+(active?'<span class="turn">'+(player.id===state.me?'دورك':'يلعب')+'</span>':'')+'</button>';
+  const details=seatDetails(player);
+  const compact=state.parallel&&compactViewport.matches&&!lobby;
+  const lobbyInfo=(state.districtMode==='manual'?digits(player.regions?.length??0)+' / '+digits(state.districtLimit)+' مناطق':
+    player.online===false?'بانتظار الرجوع':'متصل بالغرفة')+(player.id===state.me&&player.name!=='أنت'?' · أنت':'');
+  const caption=lobby?lobbyInfo:compact?details.short:details.full;
+  const label=(eligible?'استهداف ':'عرض مناطق ')+player.name+(lobby?'':'، '+details.full+'، '+digits(player.boardScore??0)+' صوت');
+  return '<button type="button" class="seat'+(compact?' condensed':'')+(active?' active':'')+(active&&turnChanged?' turn-arrival':'')+(eligible?' target':'')+(picked?' chosen':'')+(viewing?' viewing':'')+'" data-seat="'+escape(player.id)+'" '+(eligible?'':'aria-pressed="'+viewing+'" ')+'aria-label="'+escape(label)+'">'+
+    '<span class="seat-avatar" aria-hidden="true">'+escape(player.name.trim().slice(0,1))+'<i class="'+(player.online===false?'offline':'')+'"></i></span>'+
+    '<span class="seat-info"><strong>'+escape(player.name)+'</strong><small>'+escape(caption)+'</small></span>'+
+    '<span class="seat-score"><b>'+digits(player.boardScore??0)+'</b><small>مفتوحة</small></span>'+
+    (active?'<span class="turn">'+(player.id===state.me?'دورك':'يلعب')+'</span>':'')+'</button>';
 }
 function districtPreview(region,score,owner){
   if(!state.parallel||owner!==state.me||!['play','rally'].includes(directChoice?.type))return '';
@@ -635,8 +652,10 @@ function regionMarkup(region,changed,owner) {
     '<span class="region-slots" aria-hidden="true">'+Array.from({length:4},(_,i)=>'<i class="'+(i<votes.length?'filled':'')+'"></i>').join('')+'</span><small>'+(region.locked?'مسجّلة / مقفلة':'<bdi>'+votes.length+'/4</bdi>')+(extras?' · '+extras:'')+'</small></'+tag+'>';
 }
 function regionGroup(player,changedRegions) {
+  const details=seatDetails(player);
+  const status=state.parallel&&compactViewport.matches&&details.special?'<div class="district-status">'+escape(details.full)+'</div>':'';
   const bonus=balancedTable()?'<button class="bonus-help" type="button" data-info="bonus" aria-haspopup="dialog">مكافأة الدوائر '+(player.districtBonus?'<bdi>+'+digits(player.districtBonus)+'</bdi>':'؟')+'</button>':'';
-  return '<section id="player-board-'+escape(player.id)+'" class="region-section"><div class="region-heading"><h3>'+(player.id===state.me?'مناطقك':'مناطق '+escape(player.name))+'</h3>'+bonus+'<strong>'+digits(player.boardScore??0)+' صوت</strong></div><div class="regions">'+((player.regions??[]).map(region=>regionMarkup(region,changedRegions.has(region.id),player.id)).join('')||'<p class="muted-copy">لا توجد مناطق</p>')+'</div></section>';
+  return '<section id="player-board-'+escape(player.id)+'" class="region-section"><div class="region-heading"><h3>'+(player.id===state.me?'مناطقك':'مناطق '+escape(player.name))+'</h3>'+bonus+'<strong>'+digits(player.boardScore??0)+' صوت</strong></div>'+status+'<div class="regions">'+((player.regions??[]).map(region=>regionMarkup(region,changedRegions.has(region.id),player.id)).join('')||'<p class="muted-copy">لا توجد مناطق</p>')+'</div></section>';
 }
 function choiceButton(choice) {
   return '<button type="button" class="primary" data-choice="' + choices.indexOf(choice) + '">' + escape(choice.label) + '</button>';
@@ -848,10 +867,11 @@ function actionHub({ event, turnChanged, pending, active, otherChoices, isJudge,
   const onTurn = active?.id === state.me && !pending && !state.paused && state.phase === 'playing';
   const playChoices = choices.some(choice => choice.type === 'play');
   const canReply = pending && Boolean(decisionKey(state));
-  const essential = otherChoices.filter(choice => !['move', 'ownBurn'].includes(choice.type)&&!(lobby&&['districts','setDistrictMode'].includes(choice.type)&&state.districtMode!=='legacy'));
-  const areaActions = otherChoices.filter(choice => ['move', 'ownBurn'].includes(choice.type));
   const priority=objectionWindow();
   const interventions=priority?choices.filter(c=>c.type==='intervene'):[];
+  const skip=interventions.length?otherChoices.find(c=>c.type==='pass'):null;
+  const essential = otherChoices.filter(choice => choice!==skip&&!['move', 'ownBurn'].includes(choice.type)&&!(lobby&&['districts','setDistrictMode'].includes(choice.type)&&state.districtMode!=='legacy'));
+  const areaActions = otherChoices.filter(choice => ['move', 'ownBurn'].includes(choice.type));
   const directInterventions=interventions.map(c=>{
     const card=state.hand.find(h=>h.id===c.card);
     return '<button type="button" class="primary" data-choice="'+choices.indexOf(c)+'">'+escape(c.label)+(card?.key==='joker'?' بالبشت':'')+'</button>';
@@ -885,7 +905,7 @@ function actionHub({ event, turnChanged, pending, active, otherChoices, isJudge,
       (canReply ? '<details class="reply-help" id="reply-'+escape(choices[0]?.pendingId)+'"><summary>شلون أرد؟</summary><p>'+escape(hint)+'</p></details>' : '') :
       '<p class="action-hint">' + escape(hint) + '</p>' : '') +
     (state.pending?.voteProgress ? '<p class="decision-progress" role="status">صوّت <bdi>' + digits(state.pending.voteProgress.cast) + ' / ' + digits(state.pending.voteProgress.eligible) + '</bdi> مرشحين</p>' : '') +
-    (interventions.length?'<div class="objection-buttons">'+directInterventions+'</div>':'')+
+    (interventions.length?'<div class="objection-buttons">'+directInterventions+(skip?'<button type="button" class="utility decline-intervention" data-choice="'+choices.indexOf(skip)+'">'+escape(skip.label)+'</button>':'')+'</div>':'')+
     (essential.length ? (lobby?'<div class="controls choice-list">'+essential.filter(c=>c.type==='start').map(choiceButton).join('')+'</div>'+ (essential.some(c=>c.type!=='start')?'<details id="lobby-settings" class="lobby-settings"><summary>إعدادات المباراة</summary><div class="controls choice-list">'+essential.filter(c=>c.type!=='start').map(choiceButton).join('')+'</div></details>':''):'<div class="controls choice-list">' + essential.map(choice => choiceButton(choice)).join('') + '</div>') : '') +
     (areaActions.length && !document.body.classList.contains('compact-play') ? '<details id="area-actions"><summary>نقل أو حرق أصوات مناطقك</summary><div class="controls">' +
       areaActions.map(choice => choiceButton(choice)).join('') + '</div></details>' : '') +

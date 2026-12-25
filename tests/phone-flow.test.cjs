@@ -320,3 +320,23 @@ test('after a joint pick a player may prepare another card privately, never the 
   assert.equal(Object.keys(s.pending.submitted).length,1);
   assert.equal(me.regions[0].cards.length,0);
 });
+
+test('a multi-status seat stays one line on phones and retains all facts on its district board',()=>{
+  const page=ui(true),{view,me}=match(true);
+  me.immunity=3;me.rest=1;me.mute=1;
+  const html=page.apply(view());
+  assert.match(html,/class="seat condensed/);
+  assert.match(html,/<small>حصانة 3<\/small>/);
+  assert.match(html,/class="district-status">كرتين · حصانة 3 · حركة واحدة · صامت/);
+  assert.match(html,/aria-label="عرض مناطق مرشح 1، كرتين · حصانة 3 · حركة واحدة · صامت/);
+});
+
+test('a timed objection displays a single separate decline button beside the available intervention',()=>{
+  const page=ui(true),{view}=match(true);
+  const current=view();
+  const html=page.apply({...current,pending:{kind:'swap',accepted:true,duration:5,deadline:Date.now()+5000},
+    choices:[{type:'intervene',card:'reply',label:'كسر البدل',fields:[],pendingId:'test'},
+      {type:'pass',label:'لا أتدخل',fields:[],pendingId:'test'}]});
+  assert.match(html,/class="objection-buttons".*كسر البدل.*class="utility decline-intervention"/);
+  assert.equal((html.match(/>لا أتدخل<\/button>/g)||[]).length,1);
+});

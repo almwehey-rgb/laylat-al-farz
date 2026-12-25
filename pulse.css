@@ -112,3 +112,23 @@
   body.compact-play #room .rally-pass,body.compact-play #room .rally-move{min-height:42px}
   body.compact-play #room .rally-prompt p{font-size:14px}
 }
+#room .objection-buttons .decline-intervention{
+  background:#fffaf0;color:#224638;box-shadow:none;border:1px solid #6e8f7b;
+  min-height:40px;padding:5px 12px;font-size:14px;align-self:stretch
+}
+@media(max-width:739px){
+  body.compact-play #room .large-roster .seat.condensed .seat-info small{
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%
+  }
+  body.compact-play #room .district-status{
+    color:#fff1c6;font-size:11px;line-height:1.25;margin:0 0 3px;text-align:center
+  }
+  body.compact-play #room .objection-buttons{flex-wrap:nowrap;gap:4px}
+  body.compact-play #room .objection-buttons:has(>:nth-child(4)){flex-wrap:wrap}
+  body.compact-play #room .objection-buttons button{font-size:12px;line-height:1.25;min-width:0;padding-inline:7px}
+  body.compact-play #room .game-side.with-hand:has(.objection-buttons) .hand-dock .section-title{display:none}
+  body.compact-play #room .game-side.with-hand:has(.objection-buttons) .hand-dock .card{min-height:58px}
+}
+@media(max-width:739px) and (max-height:700px){
+  body.compact-play #room .game-side.with-hand:has(.objection-buttons) .hand-dock .card.unavailable{display:none}
+}
