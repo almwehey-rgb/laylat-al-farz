@@ -582,13 +582,23 @@ function seat(player, turnChanged, targets) {
     player.muted?'صامت':'',player.immunity?'حصانة '+digits(player.immunity):'',player.rest?(balancedTable()?'حركة واحدة':'موقوف'):''].filter(Boolean).join(' · ');
   return '<button type="button" class="seat'+(active?' active':'')+(active&&turnChanged?' turn-arrival':'')+(eligible?' target':'')+(picked?' chosen':'')+(viewing?' viewing':'')+'" data-seat="'+escape(player.id)+'" '+(eligible?'aria-label="استهداف '+escape(player.name)+'"':'aria-pressed="'+viewing+'" aria-label="عرض مناطق '+escape(player.name)+'"')+'><span class="seat-avatar" aria-hidden="true">'+escape(player.name.trim().slice(0,1))+'<i class="'+(player.online===false?'offline':'')+'"></i></span><span class="seat-info"><strong>'+escape(player.name)+'</strong><small>'+(lobby?(state.districtMode==='manual'?digits(player.regions?.length??0)+' / '+digits(state.districtLimit)+' مناطق':player.online===false?'بانتظار الرجوع':'متصل بالغرفة'):digits(player.handCount??0)+' كروت')+(status?' · '+escape(status):'')+'</small></span><span class="seat-score"><b>'+digits(player.boardScore??0)+'</b><small>مفتوحة</small></span>'+(active?'<span class="turn">'+(player.id===state.me?'دورك':'يلعب')+'</span>':'')+'</button>';
 }
+function districtPreview(region,score,owner){
+  if(!state.parallel||owner!==state.me||!['play','rally'].includes(directChoice?.type))return '';
+  const card=state.hand?.find(c=>c.id===directChoice.card);
+  if(!card)return '';
+  const key=directChoice.as??card.key;
+  const value=typeof key==='number'?key:key==='vote'?card.value:null;
+  const predicted=key==='double'?score*2:value!=null?score+value*(region.double?2:1):null;
+  return predicted==null?'':'<span class="region-preview">تصير <bdi>'+digits(predicted)+'</bdi></span>';
+}
 function regionMarkup(region,changed,owner) {
   const votes=region.votes??[], score=region.score??votes.reduce((sum,vote)=>sum+vote,0)*(region.double?2:1);
   const extras=[region.double?'×2':'',region.protected?'محمية':''].filter(Boolean).join(' · ');
   const eligible=directEligible('region',region.id);
   const picked=directValues.region===region.id;
   const tag=eligible||picked?'button':'article';
-  return '<'+tag+(tag==='button'?' type="button" data-region-target="'+escape(region.id)+'"':'')+' class="region'+(region.locked?' locked':'')+(changed?' region-arrival':'')+(eligible?' target':'')+(picked?' chosen':'')+'"><span class="region-name">'+groupTag(region.group)+escape(region.name)+'</span><b class="region-score">'+digits(score)+'</b>'+
+  const preview=eligible||picked?districtPreview(region,score,owner):'';
+  return '<'+tag+(tag==='button'?' type="button" data-region-target="'+escape(region.id)+'"':'')+' class="region'+(region.locked?' locked':'')+(changed?' region-arrival':'')+(eligible?' target':'')+(picked?' chosen':'')+'"><span class="region-name">'+groupTag(region.group)+escape(region.name)+'</span><b class="region-score">'+digits(score)+preview+'</b>'+
     (votes.length?'<small class="vote-values" dir="ltr">'+votes.map(digits).join(' · ')+'</small>':'')+
     '<span class="region-slots" aria-hidden="true">'+Array.from({length:4},(_,i)=>'<i class="'+(i<votes.length?'filled':'')+'"></i>').join('')+'</span><small>'+(region.locked?'مسجّلة / مقفلة':'<bdi>'+votes.length+'/4</bdi>')+(extras?' · '+extras:'')+'</small></'+tag+'>';
 }

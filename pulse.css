@@ -58,3 +58,40 @@
   body.compact-play #room .rally-count{font-size:11px}
   body.compact-play #room .rally-prompt p{font-size:12px}
 }
+/* The preview is local to the active hand. Show the district total, with
+   its current multiplier, separately from the score that is on the table. */
+#room .region .region-score:has(.region-preview){
+  display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:3px 5px;
+}
+#room .region .region-preview{
+  display:inline-block;white-space:nowrap;border-radius:7px;background:#134e3b;
+  color:#fff5d9;padding:3px 7px;font-size:13px;line-height:1.25;font-weight:700
+}
+@media (max-width:739px) {
+  #room .region .region-preview{font-size:12px;padding:2px 5px}
+}
+@media (max-width:739px) and (min-height:521px) and (max-height:700px){
+  body.compact-play #room .game-side:has(.target-panel) .hand-dock .section-title{display:none}
+  body.compact-play #room .game-side:has(.target-panel) .hand-dock .card{min-height:58px}
+  body.compact-play #room .game-side:has(.target-panel) .hand-dock .hand{gap:4px;padding:1px}
+  body.compact-play #room .region .region-preview{font-size:11px;padding:2px 4px}
+  body.compact-play #room .region .region-score:has(.region-preview){font-size:18px;gap:2px}
+  body.compact-play #room .region:has(.region-preview) .region-slots{display:none}
+  body.compact-play #room .region-heading{margin-bottom:0}
+  body.compact-play #room .room-top:has(.large-roster) .table-status:not(:has(.private-button)){
+    min-height:22px;margin-top:0
+  }
+  body.compact-play #room .table-status .last-event{min-height:23px;padding-block:1px}
+}
+@media (min-width:370px) and (max-width:739px) and (min-height:780px){
+  body.compact-play #room .large-roster:has(>:nth-child(12):last-child){max-height:161px}
+  body.compact-play #room .large-roster:has(>:nth-child(12):last-child) .seat{min-height:45px}
+  body.compact-play #room .large-roster .seat-info strong{font-size:13px}
+  body.compact-play #room .large-roster .seat-info small{font-size:11px}
+  body.compact-play #room .large-roster .seat-score b{font-size:16px}
+  body.compact-play #room .regions:has(>:nth-child(3):last-child) .region-name{font-size:15px}
+  body.compact-play #room .hand-dock .card{min-height:clamp(85px,11dvh,108px)}
+  body.compact-play #room .rally-hub.action-hub{padding:9px 10px;gap:6px 8px}
+  body.compact-play #room .rally-pass,body.compact-play #room .rally-move{min-height:42px}
+  body.compact-play #room .rally-prompt p{font-size:14px}
+}

@@ -240,3 +240,17 @@ test('a group transfer opens the ordinary picker, survives polling, and closes a
   for(const p of s.players.slice(2))passRally(s,p);
   assert.equal(me.regions[0].cards.length,0);
 });
+
+test('preview is private, accounts for doubles and never edits the district before confirmation',()=>{
+  const page=ui(true),{s,me,view}=match(true);
+  me.regions[0].cards=[{id:'d',key:'double'},{id:'v',key:'vote',value:40}];
+  page.apply(view());
+  page.run("showCard('plan');chooseDirect('region',0)");
+  const html=page.element('room').innerHTML;
+  assert.match(html,/تصير <bdi>200<\/bdi>/);
+  assert.equal((html.match(/class="region-preview"/g)||[]).length,1);
+  assert.equal(view().players[1].regions[0].score,80);
+  assert.deepEqual(s.pending.submitted,{});
+  page.run("clearDirect();render(state)");
+  assert.doesNotMatch(page.element('room').innerHTML,/region-preview/);
+});
