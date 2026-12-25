@@ -198,3 +198,156 @@
   body.compact-play .regions:has(>:nth-child(3):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
   body.compact-play .regions:has(>:nth-child(3):last-child) .region:last-child{grid-column:1/-1}
 }
+
+/* Match context stays visible while players select a card or a district. */
+#game-help{display:none}
+body:is([data-phase=lobby],[data-phase=playing]) #game-help{display:inline-flex;align-items:center;justify-content:center}
+body:is([data-phase=lobby],[data-phase=playing]) .header-actions a{display:none}
+#room .table-status{display:flex;align-items:center;gap:8px;margin-top:6px;min-width:0}
+.table-status .turn-position,.lap-chip{font-size:13px;font-weight:700;color:#f2d797;line-height:1.25}
+.table-status .turn-position{max-width:35%;overflow-wrap:anywhere}
+.table-status .next-up{background:#e9cb82;border-radius:7px;padding:5px 9px;color:#142f2a}
+.table-status .last-event{min-width:0;flex:1;display:flex;align-items:center;gap:5px;color:#d2e3d7;background:none;box-shadow:none;border:0;border-inline-start:1px solid #638179;border-radius:0;font-size:13px;text-align:start;padding:3px 8px;min-height:32px;line-height:1.4}
+.last-event span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.table-status button.last-event:hover{color:#f8d991}
+.table-status .private-button,.bonus-help{font:inherit;font-weight:700;line-height:1.3;font-size:13px;min-height:34px;padding:5px 10px;border:1px solid #b6a373;border-radius:8px;box-shadow:none;background:#234c42;color:#f8d997}
+.table-status .private-button{color:#213c31;background:#f0d394;max-width:45%;overflow-wrap:anywhere}
+.closing{color:#fff0ba;font-size:13px;font-weight:700;margin-top:4px}
+.draft-help{width:fit-content;text-align:start;background:#123733}
+.group-tag{display:inline-block;background:#dbe3c9;color:#255441;font-size:.85em;border:1px solid #52775f44;border-radius:5px;padding:1px 4px;line-height:1.18;margin-inline-end:5px;white-space:nowrap}
+.draft-tile .group-tag{background:#295048;color:#e4ead2}
+.region-heading{flex-wrap:wrap}
+.region-heading h3{margin-inline-end:auto;min-width:0;overflow-wrap:anywhere}
+.region-heading .bonus-help{background:#123c32;border-color:#a3bd907a}
+.region-heading .bonus-help:hover,.draft-help:hover{background:#305e4d;border-color:#e7c78a}
+.region .region-name{overflow-wrap:anywhere}
+.seat.chosen,.seat.chosen .seat-info strong,.seat.chosen .seat-info small,.seat.chosen .seat-score b,.seat.chosen .seat-score small{color:#103d30}
+#room .action-hub.objection{border:2px solid #ca812e;background:#fff3d7}
+.objection-buttons{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;grid-column:1/-1}
+.objection-buttons .primary{flex:1;min-height:42px;padding:6px!important}
+.action-hub .target-panel small{display:block;color:#30534b;font-size:13px;line-height:1.45}
+.action-hub .action-clock[hidden]{display:none!important}
+.match-plan{display:grid;gap:5px;border-radius:10px;background:#e1ead7;color:#194d3d;border:1px solid #88a790;padding:12px;line-height:1.5}
+.match-plan small{color:#325647}
+#action-fields .limited-targets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;padding:8px}
+#action-fields .limited-targets label{display:flex;align-items:center;gap:6px;border:1px solid #a5b4a2;border-radius:8px;background:#f9f6ec;min-height:46px;margin:0;padding:7px 8px;font-size:14px;line-height:1.35;overflow-wrap:anywhere}
+#action-fields .limited-targets label:has(input:checked){background:#d6e8d3;border-color:#4c835b;color:#214b32}
+#action-fields .limited-targets label:has(input:disabled){opacity:.66}
+#action-fields .limited-targets input{flex:0 0 20px;width:20px;height:20px;min-height:20px;accent-color:#286249}
+#action-form:has(.limited-targets) #action-controls{position:sticky;bottom:0;background:var(--ivory);padding-block:9px}
+#table-info{width:min(440px,94vw);max-height:min(84dvh,750px);border:1px solid #cbb680;border-radius:17px;background:#f7f2e4;color:#203f36;overscroll-behavior:contain}
+#table-info .info-heading{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;padding:10px 15px;background:#183933;border-bottom:1px solid #b6935e}
+#table-info h2{background:transparent;border:0;box-shadow:none;position:static;padding:0;font-size:19px;color:#f2d799}
+#table-info .utility{background:#254942;border:1px solid #789888;color:#ecf4e6;min-height:37px;font-size:13px}
+#info-content{padding:14px 17px 18px;line-height:1.7;font-size:15px;overflow-wrap:anywhere}
+#info-content h3{color:#17543e;font-size:16px;margin:8px 0 4px}
+#info-content p{margin:4px 0 9px}
+#info-content :is(ol,ul):not(.results){padding-inline-start:20px;margin:8px 0}
+#info-content li{padding-block:4px}
+#info-content .secret-banner{display:flex;align-items:center;justify-content:space-between;background:#d7e6d8;color:#204932;border-radius:9px;padding:8px 12px}
+#info-content .info-log{list-style:none;padding:0}
+#info-content .info-log li+li{border-top:1px solid #d1d3bd}
+#info-content .info-log li:first-child{font-weight:700;color:#19533c}
+#info-content a{color:#19533c}
+#info-content summary{padding-block:8px;cursor:pointer;font-weight:700}
+#room .hand-dock .hand{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;scroll-snap-type:none;overflow:visible}
+#room .hand-dock .card{width:100%;height:auto;min-height:120px;max-width:none;gap:3px;padding:9px 4px}
+#room .hand-dock .card.unavailable{opacity:.86;filter:saturate(.58);border-color:#83978e}
+#room .hand-dock .card .card-name{font-size:13px;line-height:1.3;overflow-wrap:anywhere}
+#room .hand-dock .card:not(.unavailable){border-color:#eacd83}
+#room .hand-dock .card.selected{background:#355748;outline:3px solid #ffdf8d;outline-offset:-3px}
+#room .hand-dock .card .card-state{font-size:11px;line-height:1.2}
+#room .hand-dock .card .card-type{font-size:11px}
+#room .hand-dock .card b,#room .hand-dock .card.vote b{min-height:34px}
+#room .hand-dock .card svg.card-emblem{width:34px;height:34px}
+#room .secondary-panels:empty,#room .game-grid:has(.game-side:empty):has(.game-board:empty){display:none}
+@media(min-width:740px) and (max-width:1020px){
+  #room .game-grid:has(.with-hand){grid-template-columns:1fr 1.1fr}
+  #room .hand-dock .card .card-type{display:none}
+  #room .hand-dock .card .card-name{font-size:12px}
+  #room .hand-dock .card .card-corner{display:none}
+  #room .hand-dock .card .card-state{font-size:10px}
+  #room .hand-dock .card{min-height:108px}
+  #room .game-board .regions{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(min-width:1021px){
+  #room .large-roster{grid-template-columns:repeat(6,minmax(0,1fr));max-height:225px}
+  #room .large-roster .seat{min-height:58px;padding:7px;gap:7px}
+  #room .large-roster .seat-avatar{flex-basis:24px;width:24px;height:24px;font-size:12px}
+  #room .hand-dock .card .card-corner{display:none}
+}
+@media(max-width:739px){
+  body[data-phase=lobby] .header-inner{min-height:44px;padding:5px 10px}
+  body[data-phase=lobby] .brand small,body[data-phase=lobby] .brand-icon{display:none}
+  body[data-phase=lobby] .brand h1{font-size:20px}
+  body[data-phase=lobby] .header .utility,body.compact-play .header .utility{font-size:12px;min-height:34px;padding:5px 8px;white-space:nowrap}
+  body.compact-play .header .sound-toggle{width:35px}
+  body.compact-play .brand-icon{display:none}
+  body.compact-play .header-inner{min-height:42px;gap:5px}
+  body.compact-play .room-top .room-meta:first-child{flex-wrap:wrap;gap:4px}
+  body.compact-play .room-top .room-identity strong,body.compact-play .lap-chip{font-size:12px}
+  body.compact-play .room-top .compact-table-actions{gap:7px}
+  body.compact-play .room-top .compact-table-actions .bank{font-size:11px;line-height:1.2}
+  body.compact-play .seats.large-roster{max-height:clamp(105px,24dvh,198px);padding:6px 3px 3px;gap:5px}
+  body.compact-play .seat-info strong{font-size:12px}
+  body.compact-play .seat-info small{font-size:10px;color:#c7dbda}
+  body.compact-play .seat-score b{font-size:16px}
+  body.compact-play .seat .turn{left:2px;top:-5px;font-size:9px;line-height:1}
+  body.compact-play #room .table-status{margin-top:2px;gap:6px}
+  body.compact-play .table-status .turn-position{font-size:12px;max-width:36%;line-height:1.3}
+  body.compact-play .table-status .last-event{font-size:12px;min-height:30px;padding:3px 7px}
+  body.compact-play .table-status .private-button{font-size:12px;min-height:32px;padding:4px 7px}
+  body.compact-play .region-heading{margin-bottom:2px}
+  body.compact-play .region-heading h3{font-size:14px}
+  body.compact-play .region-heading .bonus-help{font-size:11px;min-height:29px;padding:4px 6px}
+  body.compact-play .group-tag{font-size:10px;padding:1px 3px;margin-inline-end:3px}
+  body.compact-play .region small:not(.vote-values),body.compact-play .region .vote-values{font-size:11px}
+  body.compact-play .game-side.with-hand{max-height:62%;gap:5px}
+  body.compact-play .game-side.with-hand .action-hub{grid-template-columns:minmax(0,1.5fr) minmax(68px,.9fr) auto;gap:4px 6px}
+  body.compact-play .game-side.with-hand .action-hub .action-hint{display:block!important;grid-column:1/-1;line-height:1.4;font-size:12px;margin:0;max-height:none;color:#344e40}
+  body.compact-play .game-side.with-hand .action-hub.awaiting-response:not(.objection) .action-hint{display:none!important}
+  body.compact-play .action-hub .section-title h2{font-size:14px;overflow-wrap:anywhere}
+  body.compact-play .action-hub .section-title .turn{font-size:11px}
+  body.compact-play .action-hub .target-panel small{flex-basis:100%;font-size:12px;line-height:1.4}
+  body.compact-play .action-hub .target-panel p{font-size:12px}
+  body.compact-play .action-hub .target-panel .utility,body.compact-play .action-hub .target-panel .primary{font-size:12px;min-height:38px}
+  body.compact-play .action-hub .resolution-live{display:flex;align-items:center;gap:4px 12px;flex-wrap:wrap}
+  body.compact-play .action-hub .resolution-live .response-chain{width:100%}
+  body.compact-play .action-hub .resolution-live p{margin:0;font-size:12px}
+  body.compact-play .action-hub .resolution-live .resolution-players{font-size:13px}
+  body.compact-play #room .hand-dock .hand{gap:5px;padding:3px 1px}
+  body.compact-play #room .hand-dock .card{min-height:clamp(75px,10dvh,94px);height:auto;padding:6px 3px;gap:3px;justify-content:center}
+  body.compact-play #room .hand-dock .card .card-type{display:none}
+  body.compact-play #room .hand-dock .card .card-name{font-size:13px;line-height:1.25}
+  body.compact-play #room .hand-dock .card b,body.compact-play #room .hand-dock .card.vote b{min-height:29px;font-size:28px}
+  body.compact-play #room .hand-dock .card svg.card-emblem{width:29px;height:29px}
+  body.compact-play #room .hand-dock .card:not(.unavailable)::after{display:block;position:absolute;content:"";top:6px;right:6px;width:7px;height:7px;background:#ffe092;border-radius:50%;border:1px solid #141f20}
+  body.compact-play .hand-filter button{min-height:32px;padding:4px 10px;font-size:12px}
+  body.compact-play .hand-dock .playable-count{font-size:11px}
+  body.compact-play .objection-buttons{margin-top:0}
+  body.compact-play .objection-buttons .primary{min-height:40px;font-size:13px}
+}
+@media(min-width:520px) and (max-width:739px){
+  body.compact-play .seats.large-roster{grid-template-columns:repeat(4,minmax(0,1fr))}
+  body.compact-play #room .hand-dock .hand{grid-template-columns:repeat(5,minmax(0,1fr))}
+}
+@media(max-width:739px) and (max-height:735px){
+  body.compact-play .seats.large-roster{max-height:105px}
+  body.compact-play .game-side.with-hand{max-height:65%}
+  body.compact-play #room .hand-dock .card{min-height:66px;padding:5px 3px}
+  body.compact-play #room .hand-dock .card .card-name{font-size:12px}
+  body.compact-play #room .hand-dock .card svg.card-emblem{width:24px;height:24px}
+  body.compact-play #room .hand-dock .card b{min-height:24px;font-size:25px}
+}
+@media(max-width:739px) and (max-height:520px){
+  html:has(body.compact-play),body.compact-play,body.compact-play main,body.compact-play #room,body.compact-play .game-grid,body.compact-play .game-side.with-hand,body.compact-play .game-board{height:auto;max-height:none;overflow:visible}
+  body.compact-play .seats.large-roster{max-height:70px}
+}
+@media(max-width:360px){
+  body.compact-play .header .utility,body[data-phase=lobby] .header .utility{padding:4px 6px;font-size:11px}
+  body.compact-play .seat-info strong{font-size:11px}
+  body.compact-play .lap-chip{font-size:11px}
+  body.compact-play .room-top .compact-table-actions{gap:3px}
+  body.compact-play .room-top .compact-table-actions .bank{padding:3px}
+  body.compact-play #room .hand-dock .card .card-name{font-size:12px}
+}

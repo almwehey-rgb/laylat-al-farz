@@ -50,6 +50,8 @@ function createHandler(store = storage) {
         const view=engine.view(record.state,{id:'spectator',name:'شاشة العرض'});
         return res.status(200).json({code,state:{phase:view.phase,mode:view.mode,cycle:view.cycle,cycles:view.cycles,
           plannedCycles:view.plannedCycles,formatLabel:view.formatLabel,swapRuleLabel:view.swapRuleLabel,turn:view.turn,
+          districtMode:view.districtMode,districtLimit:view.districtLimit,deckProfile:view.deckProfile,
+          lap:view.lap,laps:view.laps,closing:view.closing,bonusCount:view.bonusCount,nextTurn:view.nextTurn,
           deckCount:view.deckCount,moves:view.moves,players:view.players,notice:view.notice,pending:view.pending,
           results:view.results,ledger:view.phase==='finished'?view.ledger:undefined,activity:view.activity,serverNow:view.serverNow,
           turnAt:view.turnAt,moveDeadline:view.moveDeadline,nextAt:view.nextAt,paused:view.paused}});

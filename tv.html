@@ -1,9 +1,135 @@
-<!doctype html><html lang="ar" dir="rtl"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#091625"><title>شاشة العرض · ليلة الفرز</title><link rel="stylesheet" href="/fonts.css">
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#091625">
+<title>شاشة العرض · ليلة الفرز</title>
+<link rel="stylesheet" href="/fonts.css">
 <style>
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% 5%,#1b3d42,#0a1728 58%,#070f1d);color:#f8efd9;font-family:"Tajawal","Segoe UI",Tahoma,Arial,sans-serif;min-height:100dvh}button,input{font:inherit}.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 4vw;border-bottom:1px solid #d4b16a45}h1{font-size:clamp(26px,3vw,42px);color:#edcb81;margin:0}h2,h3,p{margin:0}a{color:#ead297}.top a{padding:8px 12px;text-decoration:none;border:1px solid #b69a5d;border-radius:8px}.wrap{max-width:1600px;margin:auto;padding:20px 3vw}.entry{max-width:430px;margin:8vh auto;background:#f7f1e2;padding:24px;border-radius:16px;color:#16323a;display:grid;gap:14px}.entry input{width:100%;font-size:25px;padding:10px;border:1px solid #9c8b62;text-align:center;border-radius:9px;text-transform:uppercase;letter-spacing:.15em}.entry button{background:#194b40;color:white;border:0;padding:13px;border-radius:8px;font-weight:bold}.status{padding:7px 12px;border-radius:8px;font-size:16px;text-align:center;color:#f2d397}.headerline{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:8px 0 20px;padding:12px 15px;border:1px solid #b79b5980;border-radius:14px;background:#152e3c}.headerline h2{font-size:clamp(24px,3vw,40px)}.clock{font-size:clamp(24px,4vw,48px);color:#eacb8c;font-weight:bold;font-variant-numeric:tabular-nums}.event{padding:12px 16px;margin-bottom:18px;border-radius:10px;border:1px solid #a99154;background:#1b3c3c;font-size:clamp(17px,2vw,28px);text-align:center}.event p{font-size:.75em;color:#d6e3d9;margin-top:5px}.player-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}.player{padding:13px 12px;background:#143e36;border:1px solid #b49c5c80;border-radius:14px;min-width:0}.player.active{border:2px solid #e7c477;box-shadow:0 0 0 2px #e7c47745}.player.out{opacity:.65}.player-head{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 0 10px}.player h3{font-size:clamp(17px,2vw,29px);line-height:1.15}.player-score{color:#e9ce90;font-size:clamp(18px,2.3vw,34px);font-weight:800}.small{font-size:12px;color:#c1d5ca}.regions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}.region{background:#efe8d5;border-radius:8px;padding:6px 3px;text-align:center;color:#183c34;min-height:56px;font-size:clamp(10px,1.1vw,16px);overflow-wrap:anywhere}.region strong{display:block;font-size:1.4em}.region em{font-size:.75em;color:#526b5f;font-style:normal}.locked{background:#a9b9aa;opacity:.8}.results{display:grid;gap:8px;max-width:720px;margin:12px auto 24px}.result{display:flex;justify-content:space-between;align-items:center;gap:15px;padding:12px 15px;background:#193140;border:1px solid #b59c5b60;border-radius:10px;font-size:24px}.result.winner{background:#2d5849;border-color:#e9d08e;color:#f9dc97}.result span{font-weight:800;color:#e5c477}.history{margin-top:15px;padding:12px;border-top:1px solid #8b9d9655;font-size:15px;color:#c7d4cf}.history p{margin-top:5px} [hidden]{display:none!important}@media(max-width:900px){.player-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.regions{grid-template-columns:repeat(3,minmax(0,1fr))}.headerline{flex-wrap:wrap}}@media(max-width:500px){.player-grid{grid-template-columns:1fr}.regions{grid-template-columns:repeat(4,minmax(0,1fr))}.result{font-size:18px}}
-.player,.result{overflow-wrap:anywhere}
-.player-grid:has(>:nth-child(7)) .player.active{order:-1}
+:root{color-scheme:dark;--gold:#f2cf86;--muted:#c0d7d0;--line:#edcb8150;--gap:clamp(8px,1.2vh,18px)}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;min-height:100dvh;background:radial-gradient(ellipse at 70% 0,#144742,#0a202b 65%,#071523);color:#faf5e7;font:clamp(15px,1.3vw,24px)/1.35 "Tajawal","Segoe UI",Tahoma,Arial,sans-serif;font-variant-numeric:tabular-nums}
+h1,h2,h3,p,ol{margin:0}
+[hidden],.status:empty,.clock:empty,#pages:empty{display:none!important}
+button,input{font:inherit}
+button,a{cursor:pointer;color:var(--gold);background:#0d2532;text-decoration:none;border:1px solid var(--line);border-radius:9px;padding:6px 12px}
+button:hover,a:hover{border-color:var(--gold)}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.top,.wrap{width:min(95vw,2200px);margin:auto}
+.top,#pages nav,.summary,.player-head,.result,.names li,footer{display:flex;align-items:center;gap:var(--gap)}
+.top{border-bottom:1px solid var(--line);padding:var(--gap) 0;gap:1.5vw}
+h1{color:var(--gold);font-size:1.5em}
+#room-tag{font-size:.92em;color:var(--muted)}
+.top a{margin-inline-start:auto;font-size:.84em}
+#pages{margin-inline-start:auto}
+#pages:not(:empty)+a{margin-inline-start:0}
+#pages nav span{font-size:.9em;direction:ltr}
+#pages button{min-width:40px;min-height:36px;padding:4px 9px;font-size:.92em}
+.wrap{padding:var(--gap) 0}
+.status{text-align:center;color:var(--gold);padding:6px}
+.entry{max-width:430px;margin:8vh auto;background:#f7f1e2;padding:24px;border-radius:16px;color:#16323a;display:grid;gap:14px}
+.entry input{color:#15322e;background:#fff;width:100%;font-size:25px;padding:10px;border:1px solid #9c8b62;text-align:center;border-radius:9px;text-transform:uppercase;letter-spacing:.15em}
+.entry button{background:#194b40;color:white;border:0;padding:13px;font-weight:bold}
+.small,small{color:var(--muted);font-size:clamp(13px,1.06vw,22px)}
+/* Waiting room */
+.lobby{display:grid;grid-template-columns:minmax(260px,30%) minmax(0,1fr);gap:3vw;margin-top:3vh;align-items:start}
+.lobby aside{background:#10362f;border:1px solid var(--line);border-radius:18px;padding:1em;display:grid;justify-items:center;gap:.6em;text-align:center}
+.lobby h3{font-size:1.5em}
+.lobby aside strong{font-size:2.25em;letter-spacing:.08em;color:var(--gold)}
+#join-qr img{display:block;width:min(34vh,100%);height:auto;image-rendering:pixelated;border-radius:7px;margin:0 auto 1em}
+.lobby section>p{margin-top:.55em}
+.names,.results{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap);list-style:none;padding:0;margin-top:1.3em}
+.names li,.result{background:#123d38;border:1px solid var(--line);border-radius:12px;padding:.8em;min-width:0}
+.names li{flex-wrap:wrap}
+.names li bdi{font-weight:700;font-size:1.1em;overflow-wrap:anywhere;min-width:0;flex:1}
+.names small{width:100%;color:var(--gold)}
+/* Keep the current and next players in the ribbon regardless of paging. */
+.event{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto minmax(0,1fr);gap:1.5vw;align-items:center;text-align:center;background:#102e36;border:1px solid var(--line);border-radius:14px;padding:var(--gap) 1.3vw;margin-bottom:var(--gap)}
+.event h3,.event h2,.summary h2{font-size:clamp(19px,1.8vw,40px);line-height:1.25;overflow-wrap:anywhere}
+.event p{color:var(--muted);font-size:.92em;overflow-wrap:anywhere}
+.current h3{color:var(--gold)}
+.upcoming h3{color:#9ff3db}
+.clock{color:var(--gold);font-size:clamp(29px,2.7vw,56px);font-weight:800;min-width:3em;text-align:center;white-space:nowrap}
+.clock.urgent{color:#ffb296}
+.event:has(.clock:empty){grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,1fr)}
+.player-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap);align-items:stretch}
+.player{padding:var(--gap);background:#113b36;border:2px solid #88af9838;border-radius:14px;min-width:0;display:flex;flex-direction:column}
+.player.active{background:#265242;border-color:var(--gold);box-shadow:0 0 0 2px #f2cf8625}
+.player.next{border-color:#8ecfbb}
+.player.out{opacity:.6}
+.seat{background:#0c282a;border-radius:50%;font-size:.84em;font-weight:700;color:var(--muted);min-width:1.95em;height:1.95em;text-align:center;line-height:1.95;flex:none}
+.active .seat,.winner{background:var(--gold);color:#12382e}
+.player h3,.region div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.player h3{font-size:1.22em;min-width:0}
+.player-score{font-size:1.36em;color:var(--gold);margin-inline-start:auto}
+.player .small{margin:1px 0 .35em}
+.active .small{color:#ffe4ae}
+.regions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-top:auto}
 .regions:has(>:nth-child(3):last-child){grid-template-columns:repeat(3,minmax(0,1fr))}
-@media(min-width:1250px){.player-grid:has(>:nth-child(7)){grid-template-columns:repeat(4,minmax(0,1fr))}}
-</style></head><body><header class="top"><h1>ليلة الفرز</h1><a href="/">العودة للعبة</a></header><main class="wrap"><p class="status" id="status" role="status"></p><form class="entry" id="entry"><h2>شاشة العرض</h2><p>استخدم كود الغرفة لعرض الطاولة والنتائج فقط. تبقى يد كل لاعب والقيد التراكمي سريين.</p><label>كود الغرفة<input id="code" required maxlength="6" minlength="6" dir="ltr" autocomplete="off"></label><button>اعرض الطاولة</button></form><div id="display" hidden></div></main><script src="/tv.js?v=6" defer></script></body></html>
+.region{background:#f3ecdc;color:#143c34;border-radius:7px;text-align:center;font-size:clamp(12px,1.04vw,23px);padding:.28em .2em;line-height:1.23}
+.region strong{display:block;font-size:1.43em}
+.region small{font-size:max(.8em,11px);color:#355447}
+.locked{background:#abc4b9}
+footer{margin-top:var(--gap);justify-content:space-between;color:var(--muted);font-size:.85em}
+footer span{flex:none}
+footer bdi{color:var(--gold);overflow-wrap:anywhere}
+#recent{margin-top:6px;color:var(--muted);font-size:.86em}
+#recent summary{cursor:pointer;width:max-content}
+#recent ol{margin-top:.35em;padding:0 1.5em}
+.summary,.result{justify-content:space-between}
+.result{font-size:1.3em}
+.result strong{color:var(--gold);flex:none}
+.result bdi{overflow-wrap:anywhere}
+.result.winner{color:#193c30;background:var(--gold)}
+.winner strong{color:#193c30}
+@media(min-width:1000px){
+ .player-grid:has(>:nth-child(7)){grid-template-columns:repeat(4,minmax(0,1fr))}
+ .player-grid:has(>:nth-child(4):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(min-width:1000px) and (max-height:800px){
+ .player-grid{--gap:8px}
+ .region{padding:3px 2px}
+}
+@media(max-width:999px){
+ .names,.results,.player-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .lobby{grid-template-columns:minmax(205px,31%) minmax(0,1fr)}
+ .lobby aside{font-size:14px}
+ .names li{padding:.5em}
+}
+@media(max-width:599px){
+ .top{flex-wrap:wrap;gap:8px}
+ .top h1{font-size:1.18em}
+ .top a,#room-tag{font-size:.78em}
+ #pages{order:1;width:100%}
+ #pages nav{justify-content:center}
+ #pages:not(:empty)+a{margin-inline-start:auto}
+ .lobby,.player-grid,.results{grid-template-columns:1fr}
+ .lobby{margin-top:0}
+ #join-qr img{width:165px}
+ .event,.event:has(.clock:empty){grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);padding:10px}
+ .event .decision{grid-area:2 / 1 / 3 / -1;margin-top:5px}
+ .event .upcoming{grid-column:3}
+ .event h2,.event h3{font-size:17px}
+ .clock{font-size:22px}
+ .player-grid{gap:7px}
+ .player-head h3{font-size:16px}
+ .player-score{font-size:18px}
+ footer{flex-wrap:wrap}
+}
+</style>
+</head>
+<body>
+<header class="top"><h1>ليلة الفرز</h1><span id="room-tag"></span><div id="pages"></div><a href="/">العودة للعبة</a></header>
+<main class="wrap">
+<p class="status" id="status" role="status"></p>
+<form class="entry" id="entry">
+  <h2>شاشة العرض</h2><p>استخدم كود الغرفة لعرض الطاولة والنتائج فقط. تبقى يد كل لاعب والقيد التراكمي سريين.</p>
+  <label>كود الغرفة<input id="code" required maxlength="6" minlength="6" dir="ltr" autocomplete="off"></label>
+  <button>اعرض الطاولة</button>
+</form>
+<div id="display" hidden></div>
+</main>
+<script src="/tv.js?v=7" defer></script>
+</body>
+</html>

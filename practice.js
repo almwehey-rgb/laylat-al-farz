@@ -4,7 +4,7 @@ const E=root.ElectionEngine;
 const KEY='laylat-practice-v2';
 const PLAYER='practice-player';
 const names=['بدر','فيصل','نورة','فهد','ريم','يوسف','مريم','حمد','شيخة','جاسم','سارة','سالم','دلال','ناصر','لولو','خالد','دانة','عبدالله','هند','راشد'];
-let game=null;
+let game=null,temporary=false;
 const problem=(message,status=422)=>Object.assign(new Error(message),{status});
 const storageProblem=()=>problem('مساحة المتصفح ما تكفي لحفظ هذا التدريب. جرّب عددًا أقل من المرشحين.');
 // Before allocating a user-sized array, check whether even the opening cards
@@ -17,6 +17,7 @@ function load(){
   return game;
 }
 function save(state=game){
+  if(temporary)return;
   try{localStorage.setItem(KEY,JSON.stringify(state));}
   catch(error){
     if(error.name==='QuotaExceededError'||error.name==='NS_ERROR_DOM_QUOTA_REACHED'){
@@ -40,7 +41,7 @@ function create(name,participants=3,difficulty='normal'){
     const botName=names[i%names.length]+suffix;
     players.push({id:'bot-'+i,name:botName===me.name?botName+' (آلي)':botName,role:'player'});
   }
-  const next={practice:true,mode:'auto',phase:'lobby',host:me,judge:{id:'auto',name:'الحكم الآلي',role:'judge',auto:true},players,format:'quick',swapRule:'balanced',districtMode:'undecided',dealRule:'balanced',deckProfile:'balanced',difficulty:['easy','normal','hard'].includes(difficulty)?difficulty:'normal',moveDuration:60,gameRevision:0};
+  const next={practice:true,mode:'auto',phase:'lobby',host:me,judge:{id:'auto',name:'الحكم الآلي',role:'judge',auto:true},players,format:'quick',swapRule:'balanced',districtMode:'undecided',dealRule:'balanced',deckProfile:'balanced',difficulty:['easy','normal','hard'].includes(difficulty)?difficulty:'normal',gameRevision:0};
   E.normalize(next);save(next);game=next;return result();
 }
 function actionFrom(choice,values={}){
@@ -147,13 +148,24 @@ function botAction(view,difficulty='normal'){
     if(f.multiple&&['burnVotes','pay'].includes(chosen.type)){
       values[f.name]=minVotes(f,Number(chosen.label.match(/\d+/)?.[0]??100));continue;
     }
+    if(f.name==='targets'&&f.multiple){
+      values.targets=[...f.options].sort((a,b)=>pointsOf(players.get(b.value))-pointsOf(players.get(a.value)))
+        .slice(0,f.max).map(o=>o.value);
+      continue;
+    }
     if(f.name==='target'){values[f.name]=targetId(chosen,view,players)??f.options[0].value;continue;}
     if(f.name==='region'||f.name==='to'){
       values[f.name]=chooseOption(f.options,o=>{
         const r=regionsById.get(o.value);
         if(!r)return 0;
         if(['steal','accept'].includes(chosen.type)||['double','protect','swap'].includes(key))return r.score??0;
-        return (r.double?1000:0)+(r.protected?150:0)+(r.score??0)/8-(r.votes?.length??0)*2;
+        // Spread enough votes to qualify for the district bonus, unless a
+        // double or protection makes concentration worthwhile.
+        const spread=r.group&&!own.districtBonus&&r.score<60&&
+          !own.regions.some(q=>!q.locked&&q.group===r.group&&q.score>=60);
+        const pair=r.group&&!own.districtBonus&&r.score<100&&
+          own.regions.some(q=>!q.locked&&q.group===r.group&&q.score>=100);
+        return (spread?65:pair?45:0)+(r.double?1000:0)+(r.protected?150:0)+(r.score??0)/8-(r.votes?.length??0)*2;
       });continue;
     }
     if(f.name==='vote'){
@@ -218,5 +230,14 @@ async function request(op,input){
     game.gameRevision++;save();return result();
   }catch(error){throw problem(error.message);}
 }
-root.ElectionPractice={request,chooseAction:botAction};
+// An instant, in-memory walkthrough. It must never replace the player's
+// normal saved practice game, even when actions are played or retried.
+function demo(){
+  temporary=true;
+  create('أنت',12);
+  E.act(game,human(),{type:'setDistrictMode',districtMode:'random'});
+  E.start(game,human(),{first:PLAYER});
+  return result();
+}
+root.ElectionPractice={request,chooseAction:botAction,demo};
 })(window);
