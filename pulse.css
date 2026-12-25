@@ -75,6 +75,12 @@
   body.compact-play #room .rally-count{font-size:11px}
   body.compact-play #room .rally-prompt p{font-size:12px}
 }
+#room .score-lock{
+  display:inline-block;vertical-align:-.13em;width:1.1em;height:1.1em;
+  stroke-width:3;pointer-events:none
+}
+#room .seat-score .score-lock{min-width:16px;min-height:16px}
+#room .region .score-lock{width:.94em;height:.94em;vertical-align:-.07em}
 /* The preview is local to the active hand. Show the district total, with
    its current multiplier, separately from the score that is on the table. */
 #room .region .region-score:has(.region-preview){

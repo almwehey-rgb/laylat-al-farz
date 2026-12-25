@@ -99,7 +99,7 @@ function table(first=0,n=6,parallel=false){
 
 test('bots decline low offers from leaders without paying an intervention card',()=>{
   const {s,players:[a,b],card,score,play,act}=table();
-  score(a,20,250,180);score(b,180);
+  score(a,20,250,180,60);score(b,180);
   b.hand=[card('breakSwap')];
   play(a,'swap',b);act(b,'decline');
   assert.equal(s.pending,null);
@@ -107,11 +107,11 @@ test('bots decline low offers from leaders without paying an intervention card',
 });
 
 test('an accepted deal protects a district bonus instead of locking the highest total',()=>{
-  const {s,players:[a,b],score,play,act}=table();
+  const {s,players:[a,b],card,score,play,act}=table();
   [0,1,2,5].forEach((id,i)=>{b.regions[i].id=id;});
   // Give all other regions unique IDs, independent of the random draw.
   for(const [i,p] of s.players.entries())if(p!==b)p.regions.forEach((r,j)=>{r.id=10+4*i+j;});
-  score(a,120);score(b,60,180,120,120);
+  score(a,60);a.regions[0].cards.push(card('vote',60));score(b,60,180,120,120);
   play(a,'swap',b);
   assert.equal(E.view(s,b).players[1].districtBonus,60);
   assert.equal(act(b,'accept').region,b.regions[3].id);
@@ -120,7 +120,7 @@ test('an accepted deal protects a district bonus instead of locking the highest 
 
 test('bots seek a useful partner, redirect a front-runner and respect the exclusion',()=>{
   const {s,players:[a,b,c],card,score,play,decide,act}=table();
-  score(a,120);score(b,180);score(c,120);
+  score(a,120);score(b,60,60);score(c,120);
   a.hand=[card('swap')];
   assert.equal(decide(a).target,c.id);
   const redirect=card('redirectSwap');
@@ -148,7 +148,7 @@ test('bots save a counter on a harmless deal but break a deal that rewards the l
 
 test('aid protects a weaker candidate and tracks a change of sides in the same chain',()=>{
   const {s,players:[a,b,c,d],card,score,play,act}=table();
-  score(a,250);score(b,40);score(c,80);
+  score(a,120,120);score(b,40);score(c,80);
   c.hand=[card('aid')];d.hand=[card('aid')];
   play(a,'rest',b);
   assert.equal(act(c,'respond').side,b.id);
@@ -181,6 +181,42 @@ test('bot attack and fee ties are not resolved by lobby position',()=>{
   const fee=E.view(s,a);
   assert(!first(fee).targets.includes(e.id));
   assert(!last(fee).targets.includes(b.id));
+});
+test('bots estimate threats, fees, steals and swaps without accessing hidden votes or totals',()=>{
+  const {choose}=practice(new Map(),()=>0.999);
+  const hidden=()=>{throw new Error('bot read a private field');};
+  const me={id:'me',regions:[{id:0,score:120,votes:[120]},{id:1,score:0,votes:[]}],boardScore:120};
+  const others=[1,2,3,4].map(n=>({
+    id:'p'+n,scoreHidden:true,handCount:4,get boardScore(){return hidden();},get districtBonus(){return hidden();},
+    regions:[{id:n,voteCount:n,double:n===3,get votes(){return hidden();},get score(){return hidden();}}]
+  }));
+  const target={name:'target',options:others.map(p=>({value:p.id}))};
+  const view={me:me.id,players:[me,...others],hand:[{key:'joker',id:'j'}],choices:[]};
+  const play=(as,...fields)=>{view.choices=[{type:'play',card:'j',as,fields},{type:'end',fields:[]}];};
+  play('burn100',target);
+  assert.equal(choose(view).target,'p3');
+  play('fee',{...target,name:'targets',multiple:true,max:3});
+  assert.deepEqual(Array.from(choose(view).targets),['p3','p4','p2']);
+  play('swap',target,{name:'region',options:[{value:0}]});
+  assert.equal(choose(view).target,'p2');
+  others[2].regions[0].locked=true;
+  play('steal',target);
+  assert.equal(choose(view).target,'p4');
+  view.pending={kind:'steal'};
+  view.choices=[{type:'steal',fields:[{name:'region',options:[{value:1},{value:4}]}]}];
+  assert.equal(choose(view).region,4);
+});
+test('a reflected burn picks one face-down card and lets the engine complete the amount',()=>{
+  const {s,players:[a,b],card,score,play,act}=table();
+  score(a,60,60,60);score(b,100);
+  b.hand=[card('reverse')];
+  play(a,'burn100',b);
+  act(b,'respond');
+  const view=E.view(s,b);
+  assert.equal(view.choices[0].fields[0].blind,true);
+  assert.equal(act(b,'burnVotes').cards.length,1);
+  assert.equal(s.pending,null);
+  assert.equal(a.regions.flatMap(r=>r.cards).length,1);
 });
 test('rally decisions include the live pending ID, complete district bonuses and skip zero-only placements',()=>{
   const {choose}=practice();
@@ -215,7 +251,8 @@ test('parallel bots commit once each, persist their hidden plays and wait for th
   for(let i=0;i<12&&view.pending.submitted<11;i++)view=await client.request('get');
   assert.equal(view.pending.submitted,11);
   assert.equal(saved().gameRevision,start+11);
-  assert(view.players.every(p=>p.boardScore===0));
+  assert(view.players.every(p=>p.id===view.me?p.boardScore===0:
+    p.scoreHidden&&p.boardScore===undefined&&p.regions.every(r=>r.voteCount===0)));
   const restored=practice(storage);
   view=await restored.request('get');
   assert.equal(saved().gameRevision,start+11);
@@ -225,7 +262,8 @@ test('parallel bots commit once each, persist their hidden plays and wait for th
   const revealed=await restored.act(choice);
   assert.equal(revealed.turn,initial.me);
   assert.equal(revealed.pending,null);
-  assert(revealed.players.every(p=>p.boardScore>0));
+  assert(revealed.players.every(p=>p.id===revealed.me?p.boardScore>0:
+    p.scoreHidden&&p.boardScore===undefined&&p.regions.some(r=>r.voteCount>0)));
   assert.equal(revealed.moves,2);
   assert.equal(saved().gameRevision,start+12);
 });

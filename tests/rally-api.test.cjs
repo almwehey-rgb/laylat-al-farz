@@ -71,9 +71,15 @@ test('all twelve simultaneous rally votes survive revision collisions and resolv
     const p = board.players.find(p => p.id === v.me);
     assert.equal(p.handCount, v.hand.length - 1);
     const vote = v.hand.find(h => h.id === picks[i].card);
-    assert.deepEqual(p.regions.flatMap(r => r.votes), [vote.value]);
-    assert.deepEqual(p.regions.find(r => r.id === picks[i].region).votes, [vote.value]);
-    assert(!(await get(i)).state.hand.some(h => h.id === vote.id));
+    assert.equal(p.scoreHidden, true);
+    assert.equal(p.regions.find(r => r.id === picks[i].region).voteCount, 1);
+    assert(p.regions.every(r => !('score' in r) && !('votes' in r)));
+    const mine = (await get(i)).state;
+    const me = mine.players.find(q => q.id === v.me);
+    assert.deepEqual(me.regions.flatMap(r => r.votes), [vote.value]);
+    assert.deepEqual(me.regions.find(r => r.id === picks[i].region).votes, [vote.value]);
+    assert(!mine.hand.some(h => h.id === vote.id));
+    assert(mine.players.every(q => q.id === v.me || q.scoreHidden && !('boardScore' in q)));
   }
   assert.equal((await act(0, picks[0], ids[0])).status, 200);
   assert.equal((await act(0, picks[0])).status, 422);
@@ -103,7 +109,7 @@ test('private rally choices stay hidden, reject forgery and expire without charg
     assert.equal(v.pending.submittedByMe, false);
     assert.equal(v.pending.submitted, 2);
     assert.equal(v.pending.deadline, before.pending.deadline);
-    assert.deepEqual(v.players, before.players);
+    assert.deepEqual(v.players, v === tv ? before.players : views[2].players);
     assert.deepEqual(v.activity, before.activity);
     assert(!JSON.stringify(v).includes(picks[0].card));
     assert(!JSON.stringify(v.pending).includes(views[0].me));
@@ -129,6 +135,7 @@ test('private rally choices stay hidden, reject forgery and expire without charg
   let previousId = picks[2].pendingId;
   for (const stage of [2, 3]) {
     await endFour();
+    const tvOpening = (await watch()).state;
     const opening = (await get(2)).state;
     assert.equal(opening.pending.stage, stage);
     assert.equal(opening.pending.submitted, 0);
@@ -142,7 +149,7 @@ test('private rally choices stay hidden, reject forgery and expire without charg
     const hidden = (await watch()).state;
     assert.equal(hidden.pending.submitted, 1);
     assert.equal(hidden.pending.deadline, opening.pending.deadline);
-    assert.deepEqual(hidden.players, opening.players);
+    assert.deepEqual(hidden.players, tvOpening.players);
     assert(!JSON.stringify(hidden).includes(card));
     raw().pending.deadline = Date.now() - 1;
     const after = (await get(2)).state;

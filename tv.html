@@ -62,13 +62,15 @@ h1{color:var(--gold);font-size:1.5em}
 .active .seat,.winner{background:var(--gold);color:#12382e}
 .player h3,.region div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .player h3{font-size:1.22em;min-width:0}
-.player-score{font-size:1.36em;color:var(--gold);margin-inline-start:auto}
+.hand-count{font-size:.86em;color:var(--muted);margin-inline-start:auto;background:#0c282a;border-radius:6px;padding:.24em .55em;white-space:nowrap}
 .player .small{margin:1px 0 .35em}
 .active .small{color:#ffe4ae}
 .regions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-top:auto}
 .regions:has(>:nth-child(3):last-child){grid-template-columns:repeat(3,minmax(0,1fr))}
 .region{background:#f3ecdc;color:#143c34;border-radius:7px;text-align:center;font-size:clamp(12px,1.04vw,23px);padding:.28em .2em;line-height:1.23}
-.region strong{display:block;font-size:1.43em}
+.slots{display:flex;gap:3px;margin:.42em auto;width:85%;max-width:6em}
+.slots i{flex:1;height:.52em;border-radius:2px;border:1px solid #678478}
+.slots .filled{border-color:#105143;background:#105143}
 .region small{font-size:max(.8em,11px);color:#355447}
 .locked{background:#abc4b9}
 footer{margin-top:var(--gap);justify-content:space-between;color:var(--muted);font-size:.85em}
@@ -77,6 +79,10 @@ footer bdi{color:var(--gold);overflow-wrap:anywhere}
 #recent{margin-top:6px;color:var(--muted);font-size:.86em}
 #recent summary{cursor:pointer;width:max-content}
 #recent ol{margin-top:.35em;padding:0 1.5em}
+.break{margin:10vh auto 0;max-width:34em;padding:clamp(1.5em,4vw,3em);border:1px solid var(--line);background:#102e36;border-radius:18px;display:grid;text-align:center;gap:.8em}
+.break h2{font-size:2em;color:var(--gold)}
+.break p{color:var(--muted);line-height:1.65}
+.break div{border-top:1px solid var(--line);padding-top:.8em;display:flex;justify-content:center;align-items:center;gap:.5em}
 .summary,.result{justify-content:space-between}
 .result{font-size:1.3em}
 .result strong{color:var(--gold);flex:none}
@@ -114,7 +120,6 @@ footer bdi{color:var(--gold);overflow-wrap:anywhere}
  .clock{font-size:22px}
  .player-grid{gap:7px}
  .player-head h3{font-size:16px}
- .player-score{font-size:18px}
  footer{flex-wrap:wrap}
 }
 </style>
@@ -124,12 +129,12 @@ footer bdi{color:var(--gold);overflow-wrap:anywhere}
 <main class="wrap">
 <p class="status" id="status" role="status"></p>
 <form class="entry" id="entry">
-  <h2>شاشة العرض</h2><p>استخدم كود الغرفة لعرض الطاولة والنتائج فقط. تبقى يد كل لاعب والقيد التراكمي سريين.</p>
+  <h2>شاشة العرض</h2><p>أدخل كود الغرفة لمتابعة الأدوار والخانات المشغولة. تظل قيم الأصوات والنتائج مخفية إلى نهاية المباراة.</p>
   <label>كود الغرفة<input id="code" required maxlength="6" minlength="6" dir="ltr" autocomplete="off"></label>
   <button>اعرض الطاولة</button>
 </form>
 <div id="display" hidden></div>
 </main>
-<script src="/tv.js?v=10.0" defer></script>
+<script src="/tv.js?v=11.0" defer></script>
 </body>
 </html>

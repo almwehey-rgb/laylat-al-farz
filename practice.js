@@ -49,10 +49,20 @@ function actionFrom(choice,values={}){
   for(const f of fields)action[f.name]=values[f.name]??(f.multiple?f.options.map(o=>o.value):f.options[0]?.value);
   return action;
 }
-// Estimate banked points from public, locked regions only. Practice bots
-// never read the private score sheet, the draw pile, or anyone else's hand.
+// Opponent strength is a rough weight per occupied slot. Treat even a
+// legacy view with visible cards as face down, including locked regions.
+function publicOpponent(p){
+  const regions=p.regions.map(r=>{
+    const voteCount=r.voteCount??(p.scoreHidden?0:r.votes?.length??0);
+    return {id:r.id,group:r.group,locked:r.locked,protected:r.protected,double:r.double,
+      voteCount,score:80*voteCount*(r.double?2:1)};
+  });
+  const boardScore=regions.reduce((sum,r)=>sum+(r.locked?0:r.score),0);
+  return {id:p.id,name:p.name,out:p.out,handCount:p.handCount,regions,boardScore};
+}
 const pointsOf=p=>p?p.boardScore+p.regions.reduce((sum,r)=>sum+(r.locked?r.score:0),0):0;
-const openStakes=p=>p?.regions.filter(r=>!r.locked&&r.votes.length)??[];
+const openStakes=p=>p?.regions.filter(r=>!r.locked&&(r.voteCount??r.votes?.length??0)>0)??[];
+const bestOpen=p=>Math.max(0,...openStakes(p).map(r=>r.score));
 function shuffledOptions(options){
   const copy=options.slice();
   for(let i=copy.length-1;i>0;i--){
@@ -174,6 +184,7 @@ function targetId(choice,view,players){
   const key=choice.as??view.hand.find(c=>c.id===choice.card)?.key;
   return chooseOption(field.options,o=>{
     const other=players.get(o.value);
+    if(key==='steal')return bestOpen(other);
     if(key==='burnCard'||key==='exchange')return (other?.handCount??0)*60+pointsOf(other)/4;
     return pointsOf(other);
   });
@@ -181,9 +192,10 @@ function targetId(choice,view,players){
 function botAction(view,difficulty='normal'){
   const choices=view.choices;
   if(!choices.length)return null;
-  const players=new Map(view.players.map(p=>[p.id,p]));
-  const own=players.get(view.me);
+  const own=view.players.find(p=>p.id===view.me);
   if(view.pending?.kind==='rally')return rallyAction(view,own,difficulty);
+  view={...view,players:view.players.map(p=>p===own?p:publicOpponent(p))};
+  const players=new Map(view.players.map(p=>[p.id,p]));
   const regionsById=new Map();
   for(const p of view.players)for(const r of p.regions)regionsById.set(r.id,r);
   const keyFor=c=>c.as??view.hand.find(h=>h.id===c.card)?.key;
@@ -259,7 +271,7 @@ function botAction(view,difficulty='normal'){
           return plan.value>0?8+plan.value/8:-3;
         }
         case 'burn100':case 'burn200':case 'burn300':return 7+Math.min(pointsOf(target),Number(key.slice(4)))/15;
-        case 'steal':return Math.max(0,...(target?.regions??[]).filter(r=>!r.locked).map(r=>r.score??0))/13+8;
+        case 'steal':return bestOpen(target)/13+8;
         case 'extraMove':return 60;
         case 'extraDraw':return view.hand.length<6?30:8;
         case 'immunity':return own?.immunity?7:17;
@@ -290,8 +302,11 @@ function botAction(view,difficulty='normal'){
   for(const f of chosen.fields){
     const key=keyFor(chosen);
     if(f.multiple&&['burnVotes','pay'].includes(chosen.type)){
-      values[f.name]=minVotes(f,Number(chosen.label.match(/\d+/)?.[0]??100));continue;
+      // For reflected burns the engine completes the amount privately.
+      values[f.name]=f.blind?[chooseOption(f.options,()=>0)]:
+        minVotes(f,Number(chosen.label.match(/\d+/)?.[0]??100));continue;
     }
+    if(chosen.type==='burnCard'&&f.name==='index'){values.index=chooseOption(f.options,()=>0);continue;}
     if(f.name==='targets'&&f.multiple){
       values.targets=shuffledOptions(f.options).sort((a,b)=>pointsOf(players.get(b.value))-pointsOf(players.get(a.value)))
         .slice(0,f.max).map(o=>o.value);

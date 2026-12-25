@@ -70,19 +70,33 @@ function eventBar(s,active,next){
     '<strong id="clock" class="clock"></strong><div class="upcoming"><small>'+(next?'بعده':'ختام الدورة')+'</small><h3>'+(s.untilRally===1?'الكل يلعب':next?nameTag(next.name):'الفرز')+'</h3></div></section>';
 }
 
+function occupiedSlots(r){
+  const count=r.voteCount??r.votes?.length;
+  if(!Number.isInteger(count)||count<0||count>4)return '';
+  const label=number(count)+' من 4 خانات مشغولة';
+  return '<span class="slots" role="img" aria-label="'+label+'" title="'+label+'">'+
+    '<i class="filled"></i>'.repeat(count)+'<i></i>'.repeat(4-count)+'</span>';
+}
+
 function playerCard(s,p,index){
   const active=p.id===s.turn, next=p.id===s.nextTurn&&s.untilRally!==1;
-  const info=[number(p.handCount)+' كروت',active?'يلعب الآن':next?'التالي':'',p.online===false?'غير متصل':'',p.out?'خارج الدورة':'',
-    p.immunity?'حصانة '+number(p.immunity):'',p.rest?(s.laps?'حركة وحدة':'استريح'):'',
-    p.districtBonus?'+'+number(p.districtBonus)+' للدوائر':''].filter(Boolean).join(' · ');
+  const info=[active?'يلعب الآن':next?'التالي':'',p.online===false?'غير متصل':'',p.out?'خارج الدورة':'',
+    p.immunity?'حصانة '+number(p.immunity):'',p.rest?(s.laps?'حركة وحدة':'استريح'):''].filter(Boolean).join(' · ');
   const regions=p.regions.map(r=>{
-    const meta=[r.locked?'مسجّلة':number(r.votes?.length)+'/4',r.double?'×2':'',r.protected?'محمية':''].filter(Boolean);
+    const meta=[r.group?'د'+number(r.group):'',r.locked?'مسجّلة':'',r.double?'×2':'',r.protected?'محمية':''].filter(Boolean);
     return '<div class="region'+(r.locked?' locked':'')+'"><div title="'+esc(r.name)+'">'+esc(r.name)+'</div>'+
-      '<strong>'+number(r.score)+'</strong><small>'+(r.group?'د'+number(r.group)+' · ':'')+meta.join(' · ')+'</small></div>';
+      occupiedSlots(r)+'<small>'+meta.join(' · ')+'</small></div>';
   }).join('');
   return '<article class="player'+(active?' active':'')+(next?' next':'')+(p.out?' out':'')+'"><div class="player-head">'+
-    '<span class="seat">'+number(index+1)+'</span><h3>'+nameTag(p.name)+'</h3><strong class="player-score">'+number(p.boardScore)+'</strong></div>'+
+    '<span class="seat">'+number(index+1)+'</span><h3>'+nameTag(p.name)+'</h3><span class="hand-count">'+number(p.handCount)+' كروت</span></div>'+
     '<p class="small">'+info+'</p><div class="regions">'+regions+'</div></article>';
+}
+
+// A TV may still be connected to a room with older activity messages.
+function publicEvent(a){
+  if(a.kind==='swap'||/^تم تسجيل البدل/.test(a.text))return 'تم تسجيل البدل.';
+  if(/[0-9٠-٩]+\s*(?:أصوات|صوت)/.test(a.text))return (a.actor?.name||'مرشح')+' لعب كرت أصوات.';
+  return a.text;
 }
 
 function pageControls(pages,activePage){
@@ -93,8 +107,8 @@ function pageControls(pages,activePage){
 
 function draw(s,requested){
   const playing=s.phase==='playing',waiting=s.phase==='lobby',finished=s.phase==='finished';
-  const rows=finished?s.ledger:s.phase==='intermission'?s.results?.at(-1)?.rows:null;
-  const all=rows||s.players;
+  const rows=finished?s.ledger??[]:null;
+  const all=s.phase==='intermission'?[]:rows||s.players;
   const activeIndex=playing?s.players.findIndex(p=>p.id===s.turn):-1;
   // Keep seat order fixed. For very large groups only switch pages when the turn changes.
   perPage=small.matches?(playing?3:8):medium.matches?(playing?6:12):12;
@@ -111,18 +125,23 @@ function draw(s,requested){
   const oldControl=document.activeElement?.dataset?.page;
   let html='';
   if(waiting)html=lobby(s,shown);
-  else if(rows){
-    const title=finished?'النتيجة النهائية':'فرز الدورة '+number(s.cycle);
-    html='<div class="summary"><h2>'+title+'</h2><span id="clock" class="clock"></span></div><div class="results">'+
+  else if(s.phase==='intermission'){
+    const next=s.paused?'اللعب متوقّف':s.mode==='human'?'بانتظار الحكم لبدء الدورة التالية':'الدورة التالية';
+    html='<section class="break"><small>الدورة '+number(s.cycle)+' من '+number(s.cycles)+'</small>'+
+      '<h2>اكتمل الفرز</h2><p>كل مرشّح يشوف نتيجته على جواله. نعلن الترتيب بعد آخر دورة.</p>'+
+      '<div>'+next+' <strong id="clock" class="clock"></strong></div></section>';
+  }else if(finished){
+    html='<div class="summary"><h2>النتيجة النهائية</h2></div><div class="results">'+
       shown.map(r=>'<div class="result'+(r.score===rows[0].score?' winner':'')+'">'+nameTag(r.name)+'<strong>'+number(r.score)+' صوت</strong></div>').join('')+'</div>';
   }else if(playing){
     const next=s.players.find(p=>p.id===s.nextTurn);
     const chain=s.pending?.chain?.map(r=>r.name+' · '+r.card).join(' ← ');
-    const history=chain||s.activity?.at(-1)?.text||s.notice;
-    const recent=s.activity?.slice(-4).reverse().map(a=>'<li>'+esc(a.text)+'</li>').join('');
+    const events=s.activity?.slice(-4).reverse().map(publicEvent)??[];
+    const history=chain||events[0];
+    const recent=events.map(text=>'<li>'+esc(text)+'</li>').join('');
     const wasOpen=$('recent')?.open;
     html=eventBar(s,s.players[activeIndex],next)+'<div class="player-grid">'+shown.map((p,i)=>playerCard(s,p,start+i)).join('')+'</div>'+
-      '<footer><span>الأصوات المفتوحة'+(s.laps?' · د = الدائرة':'')+'</span><bdi>'+esc(history)+'</bdi></footer>'+
+      '<footer><span>الأصوات سرّية · الشرطات الملوّنة خانات مشغولة'+(s.laps?' · د = الدائرة':'')+'</span><bdi>'+esc(history)+'</bdi></footer>'+
       (recent?'<details id="recent"'+(wasOpen?' open':'')+'><summary>آخر الحركات</summary><ol>'+recent+'</ol></details>':'');
   }
   $('display').dataset.count=all.length;

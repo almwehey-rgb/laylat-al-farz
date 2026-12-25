@@ -340,3 +340,100 @@ test('a timed objection displays a single separate decline button beside the ava
   assert.match(html,/class="objection-buttons".*كسر البدل.*class="utility decline-intervention"/);
   assert.equal((html.match(/>لا أتدخل<\/button>/g)||[]).length,1);
 });
+
+for(const compact of [true,false]) test('opponents have private votes and targetable districts '+(compact?'on mobile':'on desktop'),()=>{
+  const page=ui(compact),{me,view}=match();
+  me.regions[0].cards=[{id:'mine',key:'vote',value:80}];
+  const current=view(),other=current.players[0];
+  other.scoreHidden=true;
+  delete other.boardScore;
+  delete other.districtBonus;
+  other.regions=[{id:92,name:'منطقتهم',voteCount:2,double:true,protected:true}];
+  current.activity=[];
+  const html=page.apply(current);
+  assert.match(html,/أصواتك على اللوحة مخفية عن خصومك/);
+  assert.match(html,/aria-label="عرض مناطق مرشح 0، [^"]+، أصوات مخفية"/);
+  assert.match(html,/aria-label="عرض مناطق مرشح 1، [^"]+، 80 صوت"/);
+  assert.match(html,/class="region-score">80<\/b>/);
+  assert.equal((html.match(/line-icon score-lock/g)||[]).length,11);
+  const picker=page.run("planEditor({id:'next',key:'swap'})");
+  assert.match(picker,/<option value="p0">مرشح 0<\/option>/);
+  assert.match(picker,/ · 80 صوت<\/option>/);
+  assert.doesNotMatch(html+picker,/NaN|undefined/);
+
+  // Even a response from an older server must not reveal values in the DOM.
+  Object.assign(other,{boardScore:951,districtBonus:952});
+  Object.assign(other.regions[0],{score:953,votes:[954,955]});
+  current.discard=[{key:'vote',value:956}];
+  current.choices=[{type:'play',card:'plan',label:'اختر منطقة',fields:[{name:'region',options:[{value:92,label:'منطقتهم'}]}]}];
+  page.apply(current);
+  page.run('directChoice=choices[0];render(state)');
+  const selected=page.element('room').innerHTML;
+  assert.match(selected,/data-region-target="92" class="region target"/);
+  assert.match(selected,/منطقتهم.*aria-label="أصوات مخفية".*2\/4.*×2 · محمية/);
+  assert.equal((selected.match(/<i class="filled">/g)||[]).length,2);
+  assert.match(selected,/كرت أصوات مخفي/);
+  assert.doesNotMatch(selected+page.element('extras-content').innerHTML,/95[1-6]|NaN|undefined|vote-values|region-preview/);
+});
+
+test('only the current player gets a round score before final standings, with no false first place',()=>{
+  const page=ui(false),{me,first,view}=match();
+  const rows=[{id:first.id,name:first.name,score:957},{id:me.id,name:me.name,score:210}];
+  const current={...view(),results:[{cycle:1,rows}],turn:null,choices:[]};
+  const playing=page.apply(current);
+  assert.match(playing,/نتائجك في الدورات السابقة.*<strong>210<\/strong>/);
+  assert.doesNotMatch(playing,/957|المركز الأول/);
+  const pause=page.apply({...current,phase:'intermission'});
+  assert.match(pause,/حصيلتك.*<strong>210<\/strong>/);
+  assert.doesNotMatch(pause,/957|المركز الأول/);
+  const judge=page.apply({...current,phase:'intermission',me:current.judge.id,mode:'manual',judge:{...current.judge,auto:false}});
+  assert.match(judge,/الترتيب.*المركز الأول.*957/);
+  const end=page.apply({...current,phase:'finished',ledger:rows});
+  assert.match(end,/النتيجة النهائية.*المركز الأول.*957.*210/);
+});
+
+test('the secret ledger opens briefly without revealing any opponent board score',()=>{
+  const page=ui(),{first,view}=match();
+  const current=view();
+  Object.assign(current.players[0],{scoreHidden:true,boardScore:958});
+  current.ledger=[{id:first.id,name:first.name,score:959}];
+  current.secretUntil=Date.now()+60000;
+  page.apply(current);
+  assert.match(page.element('info-content').innerHTML,/الأصوات المسجّلة.*959/);
+  page.run('focusedBoard="p0";render(state)');
+  assert.doesNotMatch(page.element('room').innerHTML+page.element('extras-content').innerHTML,/958|959/);
+  page.run('state.secretUntil=0;updateInfoClock()');
+  assert.equal(page.element('table-info').open,false);
+  assert.equal(page.element('info-content').innerHTML,'');
+  const untimed=page.apply({...current,secretUntil:undefined});
+  assert.doesNotMatch(untimed,/data-info="secret"|959/);
+});
+
+test('a reflected burn counts hidden selections, while a normal burn still checks values',()=>{
+  const page=ui(),{view,s,me,first}=match();
+  const fields=page.element('action-fields'),confirm=page.element('apply-action'),total=page.element('selection-total');
+  for(const player of [first,me]){
+    player.regions[0].cards=[40,60].map(value=>({id:player.id+'-'+value,key:'vote',value}));
+  }
+  s.pending={kind:'burnVotes',id:'reflected',chooser:me.id,target:first.id,minimum:100};
+  page.apply(view());
+  page.run('openChoice(choices[0])');
+  assert.match(fields.innerHTML,/القيم مخفية.*تكمّل الحرق تلقائيًا.*كرت 1 مخفي/);
+  assert.doesNotMatch(fields.innerHTML,/ · (40|60)/);
+  assert.equal(confirm.disabled,true);
+  const checked=[{name:'0',value:'0'}];
+  fields.querySelectorAll=selector=>selector==='input:checked'?checked:[];
+  page.run('updateSelectionTotal()');
+  assert.equal(confirm.disabled,false);
+  assert.equal(total.textContent,'عدد الكروت المختارة 1 ✓');
+  page.run("byId('action-dialog').close()");
+  s.pending={kind:'burnVotes',id:'normal',chooser:me.id,target:me.id,minimum:100};
+  page.apply(view());
+  page.run('openChoice(choices[0])');
+  assert.equal(confirm.disabled,true);
+  assert.match(total.textContent,/40 \/ 100 صوت/);
+  checked.push({name:'0',value:'1'});
+  page.run('updateSelectionTotal()');
+  assert.equal(confirm.disabled,false);
+  assert.match(total.textContent,/100 \/ 100 صوت/);
+});
