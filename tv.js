@@ -55,7 +55,7 @@ function eventBar(s,active,next){
   const p=s.pending;
   if(p?.kind==='rally'){
     return '<section class="event" aria-label="لعب جماعي"><div class="current"><small>اللفة '+number(s.lap)+' من '+number(s.laps)+'</small><h3>الكل يلعب</h3></div>'+
-      '<div class="decision"><h2>جاهز '+number(p.submitted)+' من '+number(p.eligible)+'</h2><p>اختاروا من الجوال · نكشف الاختيارات مع بعض</p></div>'+
+      '<div class="decision"><h2>جاهز '+number(p.submitted)+' من '+number(p.eligible)+'</h2><p>الاختيار '+number(p.stage)+' من '+number(s.rallyInterval===4?3:2)+' · اختاروا من الجوال</p></div>'+
       '<strong id="clock" class="clock"></strong><div class="upcoming"><small>أول دور بعدها</small><h3>'+nameTag(next?.name??'الفرز')+'</h3></div></section>';
   }
   const objection=p?.kind==='swap'&&p.accepted;
@@ -64,14 +64,14 @@ function eventBar(s,active,next){
   const detail=p?[p.actionName,p.source&&p.target?p.source+' ← '+p.target:p.target||p.source,
     p.lastTarget?'الرد عند '+p.lastTarget:p.chooser?'القرار عند '+p.chooser:'',
     p.voteProgress?'صوّت '+number(p.voteProgress.cast)+' من '+number(p.voteProgress.eligible):''].filter(Boolean).join(' · '):
-    'الحركات '+number(s.moves)+(s.untilRally?' · لعب جماعي بعد '+number(s.untilRally)+' أدوار':' · البنك '+number(s.deckCount)+(s.bonusCount!=null?' · الإضافي '+number(s.bonusCount):''));
+    'الحركات '+number(s.moves)+(s.untilRally?' · لعب جماعي '+(s.untilRally===1?'بعد هالدور':s.untilRally===2?'بعد دورين':'بعد '+number(s.untilRally)+' أدوار'):' · البنك '+number(s.deckCount)+(s.bonusCount!=null?' · الإضافي '+number(s.bonusCount):''));
   return '<section class="event" aria-label="ترتيب الدور"><div class="current"><small>الدور على</small><h3>'+nameTag(active?.name)+'</h3></div>'+
     '<div class="decision"><h2>'+esc(label)+'</h2><p>'+esc(detail)+'</p></div>'+
     '<strong id="clock" class="clock"></strong><div class="upcoming"><small>'+(next?'بعده':'ختام الدورة')+'</small><h3>'+(s.untilRally===1?'الكل يلعب':next?nameTag(next.name):'الفرز')+'</h3></div></section>';
 }
 
 function playerCard(s,p,index){
-  const active=p.id===s.turn, next=p.id===s.nextTurn;
+  const active=p.id===s.turn, next=p.id===s.nextTurn&&s.untilRally!==1;
   const info=[number(p.handCount)+' كروت',active?'يلعب الآن':next?'التالي':'',p.online===false?'غير متصل':'',p.out?'خارج الدورة':'',
     p.immunity?'حصانة '+number(p.immunity):'',p.rest?(s.laps?'حركة وحدة':'استريح'):'',
     p.districtBonus?'+'+number(p.districtBonus)+' للدوائر':''].filter(Boolean).join(' · ');

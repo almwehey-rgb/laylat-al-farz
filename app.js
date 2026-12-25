@@ -369,9 +369,12 @@ function cardText(card) {
   return card.value == null ? card.name : digits(card.value) + ' صوت';
 }
 function canPrepare(card) {
-  return card && !isRally(state) && cardFamily(card.key) !== 'reply' &&
-    state.phase === 'playing' && !state.paused && state.turn !== state.me &&
-    state.turnsAhead > 0 && !decisionKey(state) && state.players.some(p => p.id === state.me && !p.out);
+  if(!card||cardFamily(card.key)==='reply'||state.phase!=='playing'||state.paused||state.turn===state.me)return false;
+  if(isRally(state)){
+    // The selected card is still in the hand until everyone has committed.
+    if(!state.pending.mine||state.pending.reservedCard===card.id||state.turnsAhead==null)return false;
+  }else if(!(state.turnsAhead>0))return false;
+  return !decisionKey(state)&&state.players.some(p=>p.id===state.me&&!p.out);
 }
 function planEditor(card) {
   if (!canPrepare(card)) return '';
@@ -415,6 +418,7 @@ function supportsDirect(choice) {
 }
 function restoreTurnPlan(previous) {
   if (!turnPlan) return;
+  if(state.pending?.reservedCard===turnPlan.card){turnPlan=null;return;}
   const mine = state.players.find(p => p.id === state.me);
   if (state.phase !== 'playing' || previous?.me !== state.me || previous.cycle !== state.cycle ||
       !mine || mine.out || state.turnsAhead == null || (turnPlan.ready && state.turn !== state.me) ||
@@ -454,9 +458,14 @@ function balancedTable(){
   return Boolean(state?.laps && state.deckProfile==='balanced');
 }
 const isRally = view => view?.pending?.kind === 'rally';
+// A running two-stage room may predate the interval field.
+const rallyInterval = () => state.rallyInterval===4?4:6;
+const rallyPace = () => rallyInterval()===4?
+  'تلعبون مع بعض ثلاث مرات في كل لفة، بالبداية وبعد الدور الرابع وبعد الدور الثامن.':
+  'تلعبون مع بعض مرتين في كل لفة، بالبداية وبعد الدور السادس.';
 function rallyRules(){
   return '<h3>الكل يلعب مع بعض</h3>'+
-    '<p>بداية كل لفة تسحبون كرتين. تلعبون مع بعض مرتين، في البداية وفي نص اللفة. بكل مرة اختر كرت أصوات أو حماية أو دبل، حدّد منطقة من مناطقك وأكّد.</p>'+
+    '<p>بداية كل لفة تسحبون كرتين. '+rallyPace()+' بكل مرة اختر كرت أصوات أو حماية أو دبل، حدّد منطقة من مناطقك وأكّد.</p>'+
     '<p>إذا ما عندك كرت مناسب، تقدر تنقل صوتًا بين مناطقك المفتوحة إذا فيه خانة فاضية. اختيارك سرّي لين الكل يخلص أو ينتهي الوقت. إذا مرّرت أو خلص الوقت قبل التأكيد، تحتفظ بكرتك.</p>'+
     '<p>لك دور فردي بحركتين في كل لفة، وحركة وحدة إذا عليك «استريح». في أول ثلاث لفات يجي دورك مرة ضمن أول أربعة، ومرة بالنص، ومرة ضمن آخر أربعة. مكانك على الطاولة ثابت.</p>';
 }
@@ -472,22 +481,45 @@ function nextLapLabel(){
   const opener=state.players.find(p=>p.id===state.nextLapFirst);
   return opener?'بداية اللفة الجاية · '+escape(opener.name):'';
 }
-function turnPosition(){
+function nextOpportunity(){
+  if(!state.parallel||state.phase!=='playing'||state.paused||isRally(state)||
+     !state.players.some(p=>p.id===state.me&&!p.out))return null;
+  const n=state.untilRally;
+  // At a boundary, even the next individual player joins the group first.
+  if(n>0&&(state.turnsAhead==null||state.turnsAhead>=n||n===1&&state.turn===state.me))
+    return {group:true,remaining:n};
+  return state.turnsAhead>0?{group:false,remaining:state.turnsAhead}:null;
+}
+function turnPosition(next=nextOpportunity()){
   if(state.phase!=='playing'||state.paused)return '';
   const upcoming=state.players.find(p=>p.id===state.nextTurn);
   if(isRally(state))return upcoming ? 'بعدها '+(upcoming.id===state.me?'أنت':upcoming.name) : 'لعب جماعي';
-  // Show the user's next actual chance to act, including an intervening
-  // group play. The lap dialog still shows their individual queue.
-  if(state.parallel&&state.untilRally>0&&state.players.some(p=>p.id===state.me&&!p.out)&&
-      (state.turnsAhead==null||state.turnsAhead>=state.untilRally||state.untilRally===1&&state.turn===state.me)){
-    return 'جماعي '+rallyDistance(state.untilRally);
-  }
+  if(next?.group)return 'جماعي '+rallyDistance(next.remaining);
+  if(next)return next.remaining===1?'أنت التالي':'دورك '+rallyDistance(next.remaining);
   if(state.me===state.turn || state.me===state.judge?.id){
     return upcoming ? 'بعدها '+upcoming.name : state.laps ? 'آخر دور' : '';
   }
   if(state.turnsAhead===1||upcoming?.id===state.me)return 'أنت التالي';
   if(Number.isInteger(state.turnsAhead)&&state.turnsAhead>1)return 'قبلك '+digits(state.turnsAhead);
   return state.turnsAhead===null && state.laps ? 'انتهت أدوارك' : '';
+}
+function turnStatus(){
+  const next=nextOpportunity(),label=escape(turnPosition(next));
+  if(!label)return '';
+  if(!next)return '<strong class="turn-position'+(!state.parallel&&state.turnsAhead===1?' next-up':'')+'">'+label+'</strong>';
+  const steps=Array.from({length:rallyInterval()},(_,i)=>i<next.remaining?'<i class="left"></i>':'<i></i>').join('');
+  return '<button type="button" class="turn-position queue-link'+(next.remaining===1?' next-up':'')+
+    '" data-info="lap" aria-haspopup="dialog" aria-label="'+label+'، تفاصيل الأدوار">'+label+
+    '<span class="queue-meter" aria-hidden="true">'+steps+'</span></button>';
+}
+function opportunityDetails(){
+  if(!state.players.some(p=>p.id===state.me&&!p.out))return '';
+  const n=state.turnsAhead;
+  const individual=n==null?'خلصت أدوارك الفردية بهالدورة.':n===0?
+    (isRally(state)?'أنت أول واحد بعد اللعب الجماعي.':'الحين دورك الفردي.'):
+    'قبلك '+digits(n)+' في ترتيب الأدوار الفردية.';
+  const group=state.untilRally>0?'اللعب الجماعي '+rallyDistance(state.untilRally)+'.':'';
+  return '<p>'+individual+(group?' '+group:'')+'</p>';
 }
 function groupTag(group){
   return balancedTable()&&group ? '<span class="group-tag" aria-label="دائرة '+digits(group)+'">د'+digits(group)+'</span>' : '';
@@ -527,8 +559,8 @@ function tableInfo(section){
     const first=state.players.find(p=>p.id===state.lapFirst);
     const active=state.players.find(p=>p.id===state.turn);
     content='<h3>'+lapLabel()+'</h3><p>بداية اللفة · '+escape(first?.name||'بالقرعة')+'</p>'+
-      '<p>الحين · '+(isRally(state)?'لعبة جماعية':escape(active?.name||''))+' · '+escape(turnPosition())+'</p>'+
-      (state.parallel&&state.turnsAhead>0?'<p>دورك الفردي بعد '+digits(state.turnsAhead)+' من المرشحين.</p>':'')+
+      '<p>الحين · '+(isRally(state)?'لعب جماعي':escape(active?.name||''))+(state.parallel?'':' · '+escape(turnPosition()))+'</p>'+
+      (state.parallel?opportunityDetails():'')+
       (nextLapLabel()||state.lap===state.laps?'<h3>'+(nextLapLabel()||'هذي آخر لفّة')+'</h3>':'')+
       (state.parallel?rallyRules():'<p>كل مرشح مستمر يلعب مرة في كل لفة. تتغيّر البداية بين اللفات، والمقاعد تظل ثابتة.</p>');
   }else if(section==='bonus'){
@@ -548,7 +580,7 @@ function tableInfo(section){
       '<p>اضغط اسم أي مرشح لمعاينة مناطقه. اضغط كرتًا غير متاح لمعرفة السبب.</p>'+
       '<h3>متى يصير الفرز؟</h3><p>'+(state.laps?'بعد '+digits(state.laps)+' لفات في كل دورة. كل لفة تمرّ على المرشحين مرة، والسحب الإضافي له رزمة مستقلة.':'بعد نفاد البنك وإكمال الدور.')+
       ' بعض الكروت قد تنهي دورة وسطى مبكرًا.</p>'+
-      (state.nextLapFirst?'<p>يتغيّر أول لاعب بين اللفات. '+nextLapLabel()+'. تابع عدّاد «قبلك».</p>':'')+
+      (state.nextLapFirst?'<p>يتغيّر أول لاعب بين اللفات. '+nextLapLabel()+'. '+(state.parallel?'اضغط العدّاد تحت الأسماء عشان تعرف متى دورك واللعب الجماعي.':'تابع عدّاد «قبلك».')+'</p>':'')+
       (balancedTable()?bonusRules():'')+
       '<a href="/tutorial.html" target="_blank" rel="noopener">جرّب درسًا تفاعليًا</a> · <a href="/guide.html" target="_blank" rel="noopener">دليل الكروت</a>';
   }
@@ -620,7 +652,7 @@ function unavailableReason(card) {
 function cardMarkup(card, dealt, index) {
   const vote = card.value != null;
   const playable = choices.some(choice => choice.card === card.id);
-  const planned = !isRally(state)&&turnPlan?.card === card.id;
+  const planned = turnPlan?.card===card.id&&(!isRally(state)||canPrepare(card));
   const availableText = planned ? 'خطتك' : playable ? 'العب الكرت' : canPrepare(card) ? 'تجهيز لدوري' : 'عرض التأثير';
   const family = cardFamily(card.key);
   const kind = familyLabels[family];
@@ -792,15 +824,16 @@ function rallyCount(t){
 }
 function rallyPanel(){
   const t=state.pending;
+  const stage=['الأولى','الثانية','الثالثة'][t.stage-1];
   const pass=choices.findIndex(c=>c.type==='rallyPass');
   const move=choices.findIndex(c=>c.type==='rallyMove');
   const canAct=pass>=0||move>=0||choices.some(c=>c.type==='rally');
   const heading=t.submittedByMe?'سجّلنا اختيارك':canAct?'الكل يلعب':'ننتظر الباقين';
   const hint=t.submittedByMe?'نكشف الاختيارات مع بعض.':move>=0?'تقدر تنقل صوتًا بين مناطقك.':canAct?'اختر كرتًا مضيئًا ومنطقتك. نكشف مع بعض.':
-    state.players.find(p=>p.id===state.me)?.out?'تابع اختيارات المرشحين.':'ما عندك كرت مناسب لهاللعبة.';
+    state.players.find(p=>p.id===state.me)?.out?'تابع اختيارات المرشحين.':'ما عندك حركة هالمرّة. نكمّل تلقائيًا.';
   return '<section class="action-hub rally-hub'+(canAct?' action-sticky':' rally-done')+'" aria-labelledby="action-hub-title">'+
     '<div class="section-title"><h2 id="action-hub-title">'+heading+'</h2>'+
-    '<button type="button" class="rally-stage" data-info="lap" aria-haspopup="dialog" aria-label="شرح اللعبة الجماعية، المرحلة '+digits(t.stage)+' من 2">'+(t.stage===1?'الأولى':'الثانية')+' ‹</button></div>'+
+    '<button type="button" class="rally-stage" data-info="lap" aria-haspopup="dialog" aria-label="شرح اللعب الجماعي، المرحلة '+digits(t.stage)+' من '+digits(12/rallyInterval())+'">'+stage+' ‹</button></div>'+
     '<div id="action-clock" class="action-clock" hidden><div><span id="turn-time-label"></span><strong id="turn-time"></strong></div>'+
     '<progress id="turn-time-progress" max="15" value="0"></progress></div>'+
     '<span class="rally-count" role="status" aria-atomic="true">جاهز <bdi dir="ltr">'+rallyCount(t)+'</bdi></span>'+
@@ -960,12 +993,10 @@ function render(previous) {
     (state.laps&&Number.isFinite(state.bonusCount)?'<span class="bank">الإضافي '+digits(state.bonusCount)+'</span>':'');
   const timeline=state.activity?.slice().reverse().find(e=>e.cycle===state.cycle && !e.corrected && !['turn','cycle','pass','end'].includes(e.kind));
   const latestEvent=timeline?.text??(lastCard?'آخر كرت · '+cardText(lastCard):'اضغط اسم المرشح لعرض مناطقه');
-  const turnInfo=turnPosition();
   const privateButtons=(hasPrivateLedger()?'<button type="button" data-info="secret" class="private-button">القيد الخاص <b data-secret-time></b></button>':'')+
     (reveal?'<button type="button" data-info="cards" class="private-button">يد '+escape(reveal.name)+'</button>':'');
   const closing=state.closing==='count'?'الفرز بعد هاللفة':state.closing==='adjourn'?'رفع الجلسة بعد هاللفة · تُحسب الأصوات المسجّلة فقط':'';
-  const tableStatus=isPlaying?'<div class="table-status">'+
-    (turnInfo?'<strong class="turn-position'+(state.turnsAhead===1?' next-up':'')+'">'+escape(turnInfo)+'</strong>':'')+
+  const tableStatus=isPlaying?'<div class="table-status">'+turnStatus()+
     (state.activity?.length?'<button type="button" data-info="events" class="last-event" aria-haspopup="dialog"><span>'+escape(latestEvent)+'</span> ‹</button>':'<span class="last-event">'+escape(latestEvent)+'</span>')+
     privateButtons+'</div>'+(closing?'<div class="closing" role="status">'+closing+'</div>':''):'';
   const table=finished||state.phase==='intermission'?'':'<section class="table room-top" aria-label="طاولة الانتخابات"><div class="room-meta"><div class="room-identity"><strong>'+escape(phaseLabels[state.phase])+'</strong><small>'+(practiceMode?'تدريب فردي':(autoJudge?'حكم تلقائي':'حكم بشري')+' · '+escape(session.code))+'</small></div>'+
@@ -976,7 +1007,7 @@ function render(previous) {
   const preparing=!playableCount && hand.some(canPrepare);
   const shownHand=!preparing && handFilter==='playable'&&(!isRally(state)||playableCount)?hand.filter(c=>choices.some(a=>a.card===c.id)):hand;
   const planHint=turnPlan?'اضغط ★ لتعديل خطتك':'اضغط كرتًا لتجهيزه لدورك';
-  const handTools=isRally(state)&&!playableCount?'<span class="plan-hint">كروتك خاصة فيك</span>':preparing?'<span class="plan-hint" role="status">'+planHint+'</span>':
+  const handTools=isRally(state)&&!playableCount&&!preparing?'<span class="plan-hint">كروتك خاصة فيك</span>':preparing?'<span class="plan-hint" role="status">'+planHint+'</span>':
     '<div class="hand-filter" aria-label="عرض الكروت"><button type="button" data-hand-filter="all" aria-pressed="'+(handFilter==='all')+'">الكل</button><button type="button" data-hand-filter="playable" aria-pressed="'+(handFilter==='playable')+'">المتاح</button></div>';
   const handPanel=me&&isPlaying?'<section class="hand-panel hand-dock"><div class="section-title"><div class="hand-title"><h2>يدك <span class="hand-count">'+digits(hand.length)+'</span></h2>'+(preparing?'':'<span class="playable-count">'+digits(playableCount)+' متاح</span>')+'</div>'+handTools+'</div>'+
     (shownHand.length?'<div class="hand">'+shownHand.map((card,index)=>cardMarkup(card,Boolean(previous&&!knownCards.has(card.id)),index)).join('')+'</div>':'<p class="muted-copy empty-hand">'+(hand.length?'لا توجد كروت متاحة الآن. اضغط الكل لعرض يدك.':'ما عندك كروت في اليد.')+'</p>')+'</section>':'';
@@ -1053,11 +1084,12 @@ function openChoice(choice) {
   }).join('');
   const totals = limited?'<p id="selection-total" class="muted-copy" role="status"></p>':['pay', 'burnVotes'].includes(choice.type) ? '<p id="selection-total" class="muted-copy" role="status">المجموع المحدد 0 صوت. اختر الأصوات ثم أكّد.</p>' : '';
   const setup=choice.type==='start'?'<div class="match-plan"><strong>'+escape(state.formatLabel)+'</strong><span>'+escape([digits(state.players.length)+' مرشحين',lapLabel(),state.moveDuration?digits(state.moveDuration)+' ث لكل حركة':'حكم بشري'].filter(Boolean).join(' · '))+'</span>'+
-    (state.parallel?'<small>تلعبون مع بعض مرتين في اللفة ولكل مرشح دور فردي بحركتين. ترتيب الأدوار الفردية بالقرعة.</small>':'')+
+    (state.parallel?'<small>'+rallyPace()+' لكل مرشح دور فردي بحركتين. ترتيب الأدوار الفردية بالقرعة.</small>':'')+
+    (state.parallel&&state.dealRule==='balanced'?'<small>مجموع أصوات أول 7 كروت لكل مرشح 200 صوت، وتختار متى تلعبها.</small>':'')+
     (state.laps?'<small>'+(state.parallel?'':'لكل مرشح دور في كل لفة. ')+'من أصل '+digits(state.plannedBank)+' كرت، '+digits(state.bonusCount)+' للسحب الإضافي.</small>':'')+'</div>':'';
   byId('action-fields').innerHTML = setup + decisionPreview(state.hand?.find(card=>card.id===choice.card)) + (choice.description ? '<p class="muted-copy">' + escape(choice.description) + '</p>' : '') + fields + totals;
   for(const [i,field] of (choice.fields??[]).entries()){
-    const value=({format:state.format,rule:state.swapRule,dealRule:state.dealRule,profile:state.deckProfile,first:'random',seconds:state.moveDuration,pace:state.parallel?'parallel':'sequential'})[field.name];
+    const value=({format:state.format,rule:state.swapRule,dealRule:state.dealRule,profile:state.deckProfile,first:'random',seconds:state.moveDuration,pace:state.parallel?(state.rallyInterval===6?'six':'parallel'):'sequential'})[field.name];
     if(value===undefined)continue;
     const index=field.options.findIndex(o=>o.value===value);
     if(index>=0){const el=byId('action-fields').querySelector('select[name="'+i+'"]');if(el)el.value=String(index);}

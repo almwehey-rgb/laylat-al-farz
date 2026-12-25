@@ -1,3 +1,20 @@
+/* Each bright mark is one remaining individual turn. Keep the meter
+   under the label so the last event still fits on a single line. */
+#room .table-status .queue-link{
+  display:inline-flex;flex-direction:column;justify-content:center;gap:3px;
+  min-height:32px;min-width:78px;border:0;padding:2px 6px;box-shadow:none;
+  border-radius:6px;line-height:1.15;font-variant-numeric:tabular-nums;
+}
+#room .table-status .queue-link:not(.next-up){background:#1c403d;color:#f8dfac}
+#room .queue-meter{display:flex;align-self:stretch;gap:3px;height:3px}
+#room .queue-meter i{background:currentColor;opacity:.28;border-radius:3px;flex:1}
+#room .queue-meter .left{opacity:1}
+@media(max-width:739px){
+  body.compact-play #room .table-status .queue-link{min-height:26px;padding:2px 4px;gap:2px}
+}
+@media(max-width:739px) and (max-height:700px){
+  body.compact-play #room .table-status .queue-link{min-height:24px;padding-block:1px}
+}
 /* Shared turns keep the timer, response count and one action in view. */
 #room .rally-hub.action-hub{
   display:grid;

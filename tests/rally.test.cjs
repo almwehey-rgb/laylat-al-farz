@@ -20,14 +20,21 @@ const expire=s=>assert.equal(E.tick(s,s.pending.deadline),true);
 const vote=(id,value=60)=>({id,key:'vote',value});
 const option=(s,p,type)=>E.view(s,p).choices.find(c=>c.type===type);
 
-test('every format rotates the opener, balances three bands and inserts a joint play every six solo turns',()=>{
+test('every format rotates the opener, balances three bands and inserts a joint play every four solo turns',()=>{
   for(const format of Object.keys(E.formats)){
     const s=start(lobby({format}));
     for(let cycle=1;cycle<=s.cycles;cycle++){
       assert.equal(s.cycle,cycle);
       assert.equal(s.orders[0][0],(9+cycle-1)%12);
       assert.equal(s.orders.length,s.laps);
-      assert.ok(s.players.every(p=>p.hand.length===7));
+      assert.equal(s.rallyInterval,4);
+      for(const p of s.players){
+        assert.equal(p.hand.length,7);
+        const votes=p.hand.filter(c=>c.key==='vote');
+        assert.equal(votes.length,3);
+        const total=votes.reduce((sum,c)=>sum+c.value,0);
+        assert.equal(total,200,'the first draw must complement the holder’s opening pair');
+      }
       const schedule=s.orders.flat();
       for(let seat=0;seat<12;seat++){
         const ranks=s.orders.map(row=>row.indexOf(seat));
@@ -42,13 +49,14 @@ test('every format rotates the opener, balances three bands and inserts a joint 
       for(const p of s.players)p.regions[0].cards=[vote('held-'+p.id)];
       for(const [i,seat] of schedule.entries()){
         const p=s.players[seat];
-        if(i%6===0){
+        if(i%4===0){
           const v=E.view(s,p);
+          assert.equal(v.rallyInterval,4);
           assert.equal(v.turn,null);
           assert.equal(v.nextTurn,p.id);
           assert.equal(v.untilRally,0);
           assert.equal(v.pending.kind,'rally');
-          assert.equal(v.pending.stage,i%12===0?1:2);
+          assert.equal(v.pending.stage,1+(i%12)/4);
           assert.equal(v.pending.eligible,12);
           assert.equal(v.deckCount,(s.laps-v.lap)*24);
           expire(s);
@@ -58,7 +66,7 @@ test('every format rotates the opener, balances three bands and inserts a joint 
         assert.equal(v.turn,p.id);
         assert.equal(v.turnsAhead,0);
         assert.equal(v.nextTurn,s.players[schedule[i+1]]?.id??null);
-        assert.equal(v.untilRally,i>=schedule.length-6?null:6-(i%6));
+        assert.equal(v.untilRally,i>=schedule.length-4?null:4-(i%4));
         assert.equal(v.moves,2);
         end(s);
       }
@@ -73,6 +81,53 @@ test('every format rotates the opener, balances three bands and inserts a joint 
     assert.equal(s.orders,undefined);
     assert.equal(s.cursor,undefined);
     assert.equal(E.view(s,s.host).parallel,true);
+  }
+});
+
+test('hosts can switch between both shared schedules and the original solo rules before starting',()=>{
+  const s=lobby();
+  const pace=option(s,s.host,'setParallel').fields[0];
+  assert.deepEqual(pace.options.map(o=>o.value).sort(),['parallel','sequential','six']);
+  assert.equal(E.view(s,s.host).rallyInterval,4);
+  for(const [pace,interval] of [['six',6],['sequential',null],['parallel',4]]){
+    E.act(s,s.host,{type:'setParallel',pace});
+    const v=E.view(s,s.host);
+    assert.equal(v.parallel,interval!==null);
+    if(v.parallel)assert.equal(v.rallyInterval,interval);
+  }
+  start(s);
+  assert.equal(s.rallyInterval,4);
+  assert.throws(()=>E.act(s,s.host,{type:'setParallel',pace:'six'}));
+  assert.equal(s.rallyInterval,4);
+});
+
+test('the selected six-turn pace and pre-upgrade saved matches retain two windows per lap',()=>{
+  for(const legacy of [false,true]){
+    const s=lobby();
+    if(!legacy)E.act(s,s.host,{type:'setParallel',pace:'six'});
+    start(s);
+    if(!legacy)for(const p of s.players){
+      assert.equal(p.hand.reduce((sum,c)=>sum+(c.value??0),0),200);
+    }
+    if(legacy){
+      delete s.rallyInterval;
+      E.normalize(s);
+    }
+    assert.equal(E.view(s,s.host).rallyInterval,6);
+    for(let step=0;step<12;step++){
+      if(step%6===0){
+        assert.equal(s.pending.kind,'rally');
+        assert.equal(s.pending.stage,1+step/6);
+        expire(s);
+      }
+      assert.equal(s.pending,null);
+      const p=current(s);
+      assert.equal(p,s.players[s.orders[0][step]]);
+      assert.equal(E.view(s,p).untilRally,6-step%6);
+      end(s);
+    }
+    assert.equal(s.lap,2);
+    assert.equal(s.pending.stage,1);
   }
 });
 
@@ -111,7 +166,7 @@ test('a shared deadline preserves skipped hands and only valid choices are commi
 test('the fallback can move a vote between eligible own districts, without charging a hand card',()=>{
   const s=start();
   expire(s);
-  for(let i=0;i<5;i++)end(s);
+  for(let i=0;i<3;i++)end(s);
   for(const p of s.players)p.hand=[];
   const [a,b,c]=s.players;
   const [src,dest,locked]=a.regions;
@@ -141,18 +196,21 @@ test('the fallback can move a vote between eligible own districts, without charg
   assert.equal(src.cards.length,0);
   assert.equal(dest.cards[0].id,'move-me');
   assert.equal(a.hand.length,0);
-  assert.equal(s.cursor,6);
+  assert.equal(s.cursor,4);
 });
 
 test('an empty shared window skips immediately and rest only reduces the next solo turn',()=>{
   const s=start();
   expire(s);
-  for(let i=0;i<5;i++)end(s);
+  for(let i=0;i<3;i++)end(s);
   for(const p of s.players)p.hand=[];
   end(s);
   assert.equal(s.pending,null);
-  assert.equal(s.cursor,6);
-  for(let i=0;i<5;i++)end(s);
+  assert.equal(s.cursor,4);
+  for(let i=0;i<4;i++)end(s);
+  assert.equal(s.pending,null);
+  assert.equal(s.cursor,8);
+  for(let i=0;i<3;i++)end(s);
   const rested=s.players[s.orders[1][0]];
   rested.hand=[vote('still-eligible')];
   rested.rest=1;
@@ -209,5 +267,53 @@ test('human judgement, classic decks, manual opt-out and stored sequential games
     assert.equal(E.view(s,s.host).parallel,false);
     end(s);
     assert.equal(s.turn,'p10');
+  }
+});
+
+test('a seat already offline does not keep eleven people waiting or lose a personal turn',()=>{
+  const s=lobby(), away=s.players[9];
+  away.seenAt=Date.now()-61000;
+  start(s,9);
+  const before=structuredClone(away.hand);
+  assert.equal(E.view(s,s.host).pending.eligible,11);
+  for(const p of s.players)if(p!==away)E.act(s,p,option(s,p,'rallyPass'));
+  assert.equal(s.pending,null);
+  assert.equal(s.turn,away.id);
+  assert.deepEqual(away.hand,before);
+  assert.equal(s.moves,2);
+});
+
+test('rejoining an open window restores an opportunity without resetting the deadline',()=>{
+  const s=lobby(),away=s.players[11];
+  away.seenAt=Date.now()-80000;
+  start(s);
+  const deadline=s.pending.deadline;
+  for(const p of s.players.slice(0,10))E.act(s,p,option(s,p,'rallyPass'));
+  away.seenAt=Date.now();
+  E.act(s,s.players[10],option(s,s.players[10],'rallyPass'));
+  assert.equal(E.view(s,away).pending.eligible,12);
+  assert.equal(s.pending.deadline,deadline);
+  const pick=option(s,away,'rally');
+  E.act(s,away,{...pick,region:pick.fields[0].options[0].value});
+  assert.equal(s.pending,null);
+  assert.equal(away.hand.length,6);
+});
+
+test('balanced schedule keeps solo gaps bounded and opens with 200 even after seat reordering',()=>{
+  for(let round=0;round<48;round++){
+    const s=lobby(),order=s.players.map(p=>p.id).reverse();
+    E.start(s,s.host,{order,first:order[round%12]});
+    assert.equal(s.players[s.orders[0][0]].id,order[round%12]);
+    for(const [seat,p] of s.players.entries()){
+      assert.equal(p.hand.reduce((n,c)=>n+(c.value??0),0),200);
+      const ranks=s.orders.map(row=>row.indexOf(seat));
+      assert.equal(new Set(ranks.map(i=>Math.floor(i/4))).size,3);
+      const sum=ranks.reduce((a,b)=>a+b);
+      assert.ok(sum>=15&&sum<=18);
+      for(let lap=1;lap<ranks.length;lap++){
+        const gap=11+ranks[lap]-ranks[lap-1];
+        assert.ok(gap>=1&&gap<=16);
+      }
+    }
   }
 });

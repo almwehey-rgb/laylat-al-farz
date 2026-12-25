@@ -41,8 +41,10 @@ async function rallyTable() {
   ]) assert.equal((await act(0, action)).status, 200);
   const views = await Promise.all(users.map(async (_, i) => (await get(i)).state));
   const picks = views.map(v => {
+    assert.equal(v.rallyInterval, 4);
     assert.equal(v.pending.kind, 'rally');
     assert.equal(v.pending.eligible, 12);
+    assert.equal(v.hand.reduce((sum, c) => sum + (c.value ?? 0), 0), 200);
     const c = v.choices.find(c => c.type === 'rally' && v.hand.find(h => h.id === c.card)?.key === 'vote');
     assert(c);
     return { type: c.type, card: c.card, region: c.fields[0].options[0].value,
@@ -63,7 +65,8 @@ test('all twelve simultaneous rally votes survive revision collisions and resolv
   assert.equal(board.pending, null);
   assert.equal(board.turn, views[0].me);
   assert.equal(board.moves, 2);
-  assert.equal(board.untilRally, 6);
+  assert.equal(board.rallyInterval, 4);
+  assert.equal(board.untilRally, 4);
   for (const [i, v] of views.entries()) {
     const p = board.players.find(p => p.id === v.me);
     assert.equal(p.handCount, v.hand.length - 1);
@@ -117,12 +120,34 @@ test('private rally choices stay hidden, reject forgery and expire without charg
   assert.equal(resolved.hand.length, views[0].hand.length - 1);
   assert.equal(resolved.players[0].regions.flatMap(r => r.votes).length, 1);
   assert.deepEqual(resolved.players.slice(1), before.players.slice(1));
-  for (let step = 0; step < 6; step++) {
-    const actor = views.findIndex(v => v.me === raw().turn);
-    assert.equal((await act(actor, { type: 'end', turnId: raw().turnId })).status, 200);
+  const endFour = async () => {
+    for (let step = 0; step < 4; step++) {
+      const actor = views.findIndex(v => v.me === raw().turn);
+      assert.equal((await act(actor, { type: 'end', turnId: raw().turnId })).status, 200);
+    }
+  };
+  let previousId = picks[2].pendingId;
+  for (const stage of [2, 3]) {
+    await endFour();
+    const opening = (await get(2)).state;
+    assert.equal(opening.pending.stage, stage);
+    assert.equal(opening.pending.submitted, 0);
+    const next = opening.choices.find(c => c.type === 'rally' && opening.hand.find(h => h.id === c.card)?.key === 'vote');
+    assert(next);
+    const { pendingId, turnId, card } = next;
+    const pick = { type: 'rally', card, region: next.fields[0].options[0].value, pendingId, turnId };
+    assert.notEqual(pendingId, previousId);
+    assert.equal((await act(2, { ...pick, pendingId: previousId })).status, 422);
+    assert.equal((await act(2, pick)).status, 200);
+    const hidden = (await watch()).state;
+    assert.equal(hidden.pending.submitted, 1);
+    assert.equal(hidden.pending.deadline, opening.pending.deadline);
+    assert.deepEqual(hidden.players, opening.players);
+    assert(!JSON.stringify(hidden).includes(card));
+    raw().pending.deadline = Date.now() - 1;
+    const after = (await get(2)).state;
+    assert.equal(after.pending, null);
+    assert.equal(after.players[2].regions.flatMap(r => r.votes).length, stage - 1);
+    previousId = pendingId;
   }
-  const second = (await get(2)).state;
-  assert.equal(second.pending.stage, 2);
-  assert.equal((await act(2, picks[2])).status, 422);
-  assert.equal((await get(2)).state.pending.submitted, 0);
 });

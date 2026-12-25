@@ -55,7 +55,10 @@ function match(parallel=false) {
   E.normalize(s);E.start(s,s.host,{first:'p0'});
   const [first,me]=players;
   me.hand=[{id:'plan',key:'vote',value:60},{id:'reply',key:'cancel'}];
-  me.regions[0].id=0;
+  // The draft target must be zero even when the random deal already
+  // put district zero on a different tile. Keep every tile ID unique.
+  const zero=players.flatMap(p=>p.regions).find(r=>r.id===0);
+  [me.regions[0].id,zero.id]=[zero.id,me.regions[0].id];
   return {s,first,me,view:()=>E.view(s,me),next:()=>E.act(s,first,{type:'end',turnId:s.turnId})};
 }
 function prepare(page) {
@@ -201,19 +204,64 @@ test('one tap passes, retains cards and shows the next group opportunity before 
   assert.doesNotMatch(waiting,/rally-pass/);
   for(const p of s.players)if(p!==me)passRally(s,p);
   assert.equal(me.hand.length,2);
-  const afterBreak=s.players[s.orders[0][6]];
+  const interval=view().rallyInterval??6;
+  const afterBreak=s.players[s.orders[0][interval]];
   const later=E.view(s,afterBreak);
   assert.equal(later.turnsAhead,later.untilRally);
   assert.match(page.apply(later),/جماعي بعد/);
   page.run("tableInfo('lap')");
   assert.match(page.element('info-content').innerHTML,/اختيارك سرّي/);
-  for(let i=0;i<6;i++){
+  for(let i=0;i<interval;i++){
     const player=s.players.find(p=>p.id===s.turn);
     E.act(s,player,{type:'end',turnId:s.turnId});
   }
   assert.match(page.apply(E.view(s,afterBreak)),/الثانية/);
   assert.equal(page.element('table-info').open,false);
   assert.match(page.element('table-moment').innerHTML,/الكل يلعب الحين/);
+});
+
+test('turn meter counts down to the nearest group or individual play and opens both details',()=>{
+  const page=ui(),{s,view}=match(true);
+  for(const p of s.players)passRally(s,p);
+  const initial={...view(),rallyInterval:4,turnsAhead:7,untilRally:4};
+  const status=v=>page.apply({...initial,...v}).match(/<button [^>]*class="turn-position queue-link[^]*?<\/button>/)?.[0]??'';
+  const first=status({});
+  assert.match(first,/جماعي بعد 4 أدوار/);
+  assert.equal((first.match(/class="left"/g)||[]).length,4);
+  assert.match(first,/data-info="lap"/);
+  submit(page,'[data-info]',{info:'lap'});
+  const details=page.element('info-content').innerHTML;
+  assert.match(details,/اللعب الجماعي بعد 4 أدوار/);
+  assert.match(details,/قبلك 7/);
+  assert.match(details,/الدور الثامن/);
+  const approaching=status({turnsAhead:3,untilRally:3});
+  assert.match(approaching,/جماعي بعد 3 أدوار/);
+  assert.equal((approaching.match(/class="left"/g)||[]).length,3);
+  assert.match(status({turnsAhead:2}),/دورك بعد دورين/);
+  assert.match(status({turnsAhead:1}),/أنت التالي/);
+  assert.match(status({turnsAhead:1,untilRally:1}),/جماعي بعد هالدور/);
+  assert.equal(status({turnsAhead:null,untilRally:null}),'');
+  assert.equal(status({parallel:false}),'');
+  assert.equal(status({paused:true}),'');
+  const legacy=status({rallyInterval:undefined,untilRally:6});
+  assert.match(legacy,/جماعي بعد 6 أدوار/);
+  assert.equal((legacy.match(/class="left"/g)||[]).length,6);
+});
+
+test('group stage label, rules and pace selection agree in four- and six-turn rooms',()=>{
+  const page=ui(),{view}=match(true);
+  const initial=view();
+  for(const [interval,stage,word,pace,summary] of [[4,3,'الثالثة','parallel','ثلاث مرات'],[6,2,'الثانية','six','مرتين']]){
+    const html=page.apply({...initial,rallyInterval:interval,pending:{...initial.pending,stage}});
+    assert.match(html,new RegExp('المرحلة '+stage+' من '+stage));
+    assert.match(html,new RegExp(word));
+    page.run("tableInfo('help')");
+    assert.match(page.element('info-content').innerHTML,new RegExp(summary));
+    const select={};
+    page.element('action-fields').querySelector=()=>select;
+    page.run("openChoice({type:'setParallel',label:'الإيقاع',fields:[{name:'pace',label:'طريقة اللعب',options:['parallel','six','sequential'].map(value=>({value,label:value}))}]})");
+    assert.equal(['parallel','six','sequential'][select.value],pace);
+  }
 });
 
 test('a group transfer opens the ordinary picker, survives polling, and closes at reveal',()=>{
@@ -253,4 +301,22 @@ test('preview is private, accounts for doubles and never edits the district befo
   assert.deepEqual(s.pending.submitted,{});
   page.run("clearDirect();render(state)");
   assert.doesNotMatch(page.element('room').innerHTML,/region-preview/);
+});
+
+test('after a joint pick a player may prepare another card privately, never the reserved one',()=>{
+  const page=ui(true),{s,me,first,view}=match(true);
+  me.hand.push({id:'other',key:'vote',value:80});
+  page.apply(view());
+  const choice=view().choices.find(c=>c.card==='plan');
+  E.act(s,me,{...choice,region:0});
+  assert.equal(view().pending.reservedCard,'plan');
+  assert.equal(E.view(s,first).pending.reservedCard,undefined);
+  assert.equal(E.view(s,{id:'spectator'}).pending.reservedCard,undefined);
+  assert.match(page.apply(view()),/لتجهيزه لدورك/);
+  page.run("showCard('plan')");
+  assert.doesNotMatch(page.element('action-fields').innerHTML,/data-save-plan/);
+  page.run("byId('action-dialog').close();showCard('other')");
+  assert.match(page.element('action-fields').innerHTML,/data-save-plan="other"/);
+  assert.equal(Object.keys(s.pending.submitted).length,1);
+  assert.equal(me.regions[0].cards.length,0);
 });
