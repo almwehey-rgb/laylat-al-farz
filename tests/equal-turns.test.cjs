@@ -181,3 +181,18 @@ test('instant 12-player demo plays without reading or replacing the normal pract
   await practice.request('get');
   assert.deepEqual(calls,[]);
 });
+
+test('rest cannot be wasted on a seat that has no future turn, including wrap-around',()=>{
+  const s=start(lobby(12),10);
+  for(let i=0;i<26;i++)end(s);
+  const p=current(s);
+  p.hand=[{id:'last-rest',key:'rest'}];
+  const choice=E.view(s,p).choices.find(c=>c.card==='last-rest');
+  assert.equal(p.id,'p0');
+  assert.deepEqual(choice.fields[0].options.map(o=>o.value),s.players.slice(1,10).map(q=>q.id));
+  assert.throws(()=>E.act(s,p,{...choice,target:'p11'}));
+  assert.equal(p.hand.length,1);
+  for(let i=0;i<9;i++)end(s);
+  current(s).hand=[{id:'last-rest-2',key:'rest'}];
+  assert(!E.view(s,current(s)).choices.some(c=>c.card==='last-rest-2'));
+});

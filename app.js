@@ -426,7 +426,7 @@ function seat(player, turnChanged, targets) {
   const active=player.id===state.turn, eligible=targets?.has(player.id);
   const picked=directValues.target===player.id, viewing=focusedBoard===player.id;
   const lobby=state.phase==='lobby';
-  const status=[player.id===state.me?'أنت':'',player.out?'خارج الدورة':'',player.online===false?'غير متصل':'',
+  const status=[player.id===state.me&&player.name!=='أنت'?'أنت':'',player.out?'خارج الدورة':'',player.online===false?'غير متصل':'',
     player.muted?'صامت':'',player.immunity?'حصانة '+digits(player.immunity):'',player.rest?(balancedTable()?'حركة واحدة':'موقوف'):''].filter(Boolean).join(' · ');
   return '<button type="button" class="seat'+(active?' active':'')+(active&&turnChanged?' turn-arrival':'')+(eligible?' target':'')+(picked?' chosen':'')+(viewing?' viewing':'')+'" data-seat="'+escape(player.id)+'" '+(eligible?'aria-label="استهداف '+escape(player.name)+'"':'aria-pressed="'+viewing+'" aria-label="عرض مناطق '+escape(player.name)+'"')+'><span class="seat-avatar" aria-hidden="true">'+escape(player.name.trim().slice(0,1))+'<i class="'+(player.online===false?'offline':'')+'"></i></span><span class="seat-info"><strong>'+escape(player.name)+'</strong><small>'+(lobby?(state.districtMode==='manual'?digits(player.regions?.length??0)+' / '+digits(state.districtLimit)+' مناطق':player.online===false?'بانتظار الرجوع':'متصل بالغرفة'):digits(player.handCount??0)+' كروت')+(status?' · '+escape(status):'')+'</small></span><span class="seat-score"><b>'+digits(player.boardScore??0)+'</b><small>مفتوحة</small></span>'+(active?'<span class="turn">'+(player.id===state.me?'دورك':'يلعب')+'</span>':'')+'</button>';
 }
@@ -458,7 +458,7 @@ function cardMarkup(card, dealt, index) {
     (selectedCard === String(card.id) ? ' selected' : '') + '" data-hand="' + escape(card.id) +
     '"' + (dealt ? ' style="--deal-delay:' + Math.min(index, 5) * 38 + 'ms"' : '') +
     ' aria-pressed="'+String(selectedCard===String(card.id))+'" aria-label="' + escape(cardText(card) + ' · ' + kind + (playable?'': ' · '+(card.unavailableReason??'غير متاح'))) + '"><span class="card-corner card-corner--top" aria-hidden="true">' + corner + '</span><small class="card-type">' + kind + '</small><b>' + symbol +
-    '</b><strong class="card-name">' + escape(vote ? 'أصوات' : card.name) + '</strong><span class="card-state">'+(playable?'العب الكرت':'عرض التأثير')+'</span></button>';
+    '</b><strong class="card-name">' + escape(vote ? 'أصوات' : card.key==='extraDraw' && compactViewport.matches ? 'اسحب كرتين' : card.name) + '</strong><span class="card-state">'+(playable?'العب الكرت':'عرض التأثير')+'</span></button>';
 }
 function decisionPreview(card) {
   if (!card) return '';
