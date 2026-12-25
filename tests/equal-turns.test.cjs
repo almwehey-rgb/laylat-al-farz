@@ -23,21 +23,69 @@ test('the advertised 12-seat plan gives all 12 three turns, including the last d
   assert.deepEqual([v.plannedBank,v.bonusCount,v.laps,v.moveDuration],[144,12,3,15]);
   start(s,10);
   const counts=Array(12).fill(0);
+  const openers=[10];
+  assert.equal(s.shifts.length,2);
+  for(const shift of s.shifts){
+    assert(shift>=3&&shift<=6);
+    openers.push((openers.at(-1)+12-shift)%12);
+  }
+  const schedule=openers.flatMap(start=>Array.from({length:12},(_,i)=>(start+i)%12));
   for(let turn=0;turn<36;turn++){
-    const p=current(s), seat=(turn+10)%12;
+    const p=current(s),seat=schedule[turn];
     assert.equal(p.id,'p'+seat);
     const b=E.view(s,p);
     assert.equal(b.turnsAhead,0);
     assert.equal(b.lap,1+Math.floor(turn/12));
-    assert.equal(b.nextTurn,turn<35?'p'+((seat+1)%12):null);
+    assert.equal(b.lapFirst,'p'+openers[b.lap-1]);
+    assert.equal(b.nextLapFirst,b.lap<3?'p'+openers[b.lap]:null);
+    assert.equal(b.nextTurn,turn<35?'p'+schedule[turn+1]:null);
     assert.equal(b.deckCount,70-2*turn);
     assert.equal(b.bonusCount,12);
-    assert.equal(E.view(s,s.players[(seat+1)%12]).turnsAhead,turn<35?1:null);
+    for(const [index,player] of s.players.entries()){
+      const wait=schedule.slice(turn).indexOf(index);
+      assert.equal(E.view(s,player).turnsAhead,wait<0?null:wait);
+    }
     counts[seat]++;
     end(s);
   }
   assert.equal(s.phase,'finished');
   assert.deepEqual(counts,Array(12).fill(3));
+});
+test('saved balanced tables without a rotation marker retain the original seat order',()=>{
+  const s=start(lobby(),7);
+  delete s.rotatingLaps;delete s.lapStart;
+  E.normalize(s);
+  for(let i=0;i<36;i++){
+    assert.equal(s.turn,'p'+((7+i)%12));
+    assert.equal(E.view(s,current(s)).nextTurn,i===35?null:'p'+((8+i)%12));
+    end(s);
+  }
+  assert.equal(s.phase,'finished');
+});
+test('rotation avoids consecutive turns when the planned next opener is the last survivor to play',()=>{
+  const s=start(lobby(6));
+  s.shifts=[2,2];
+  s.players[5].out=true;
+  const order=[];
+  while(s.phase==='playing'){
+    const view=E.view(s,current(s));
+    assert.notEqual(view.nextTurn,s.turn);
+    if(!order.length)assert.equal(view.nextLapFirst,'p3');
+    order.push(s.turn);
+    end(s);
+    assert.equal(s.turn,view.nextTurn);
+  }
+  assert.deepEqual(order,['p0','p1','p2','p3','p4','p3','p4','p0','p1','p2','p1','p2','p3','p4','p0']);
+});
+test('a single active seat finishes each lap exactly once',()=>{
+  const s=start(lobby(6));
+  for(const p of s.players.slice(1))p.out=true;
+  for(let i=1;i<=3;i++){
+    assert.equal(s.lap,i);
+    assert.equal(E.view(s,current(s)).nextTurn,i===3?null:'p0');
+    end(s);
+  }
+  assert.equal(s.phase,'finished');
 });
 test('all balanced banks reserve a separate tail without starving any remaining candidate',()=>{
   for(const n of [3,4,5,6,7,8,9,12,13,18,32,51,107])for(const format of ['quick','standard','classic']){
@@ -50,6 +98,8 @@ test('all balanced banks reserve a separate tail without starving any remaining 
     while(s.phase==='playing'){
       assert(++turns<=n*quota);
       const p=current(s);
+      const shift=s.shifts.slice(0,s.lap-1).reduce((sum,value)=>sum+n-value,0);
+      assert.equal(p.id,'p'+((n-1+shift+turns-1)%n));
       counts[s.players.indexOf(p)]++;
       p.hand=[{id:'x',key:'extraDraw'}];
       const before=E.view(s,p);
@@ -85,12 +135,16 @@ test('calling for a count or adjournment announces the final lap and honors all 
     roundOut(s);
     E.tick(s,s.nextAt);
     assert.equal(s.cycle,2);
+    assert.equal(s.turn,'p1');
+    for(let i=0;i<12;i++)end(s);
+    assert.equal(s.turn,'p'+((13-s.shifts[0])%12));
     end(s);end(s);
     const p=current(s);
     p.hand=[{id:'z',key},{id:'other',key:key==='count'?'adjourn':'count'}];
     p.regions[0].cards=[vote('v',80)];
     E.act(s,p,{type:'play',card:'z',turnId:s.turnId});
-    assert.equal(s.laps,1);
+    assert.equal(s.laps,2);
+    assert.equal(E.view(s,p).nextLapFirst,null);
     assert.equal(E.view(s,p).closing,key);
     assert.equal(E.view(s,p).choices.some(c=>c.card==='other'),false);
     let remaining=0;
@@ -100,6 +154,7 @@ test('calling for a count or adjournment announces the final lap and honors all 
     E.tick(s,s.nextAt);
     assert.equal(s.closing,undefined);
     assert.equal(s.lap,1);
+    assert.equal(s.turn,'p2');
     assert.ok(s.laps>1);
   }
 });
@@ -120,6 +175,7 @@ test('district preview includes doubles and only the best eligible route, paid o
   assert.deepEqual(s.entries.filter(r=>r.id===p.id).map(r=>r.points),[360,60]);
   E.act(s,s.host,{type:'rematch'});
   assert.equal(s.lap,undefined);assert.equal(s.bonusCount,undefined);
+  assert.equal(s.rotatingLaps,undefined);assert.equal(s.lapStart,undefined);
   assert.equal(E.view(s,s.host).laps,3);
 });
 test('automatic pace follows group size until overridden, with original and stored games unchanged',()=>{
@@ -141,10 +197,12 @@ test('undo restores the lap, reserve, seat and actual cards in a human-judged ma
   const s=start(lobby(6,{mode:'human'}));
   for(let i=0;i<5;i++)end(s);
   const last=s.turn,remaining=s.deck.map(c=>c.id);
-  end(s);assert.equal(s.lap,2);
+  const opener=6-s.shifts[0];
+  end(s);assert.equal(s.lap,2);assert.equal(s.lapStart,opener);assert.equal(s.turn,'p'+opener);
   const judge=type=>E.act(s,s.judge,E.view(s,s.judge).choices.find(c=>c.type===type));
   judge('pause');judge('undo');
   assert.equal(s.lap,1);assert.equal(s.turn,last);assert.equal(s.bonusCount,6);
+  assert.equal(s.lapStart,0);assert.equal(E.view(s,s.judge).nextTurn,'p'+opener);
   assert.deepEqual(s.deck.map(c=>c.id),remaining);
 });
 test('spectators see the schedule, never the extra bank contents or a temporary private ledger',async()=>{
@@ -183,14 +241,15 @@ test('instant 12-player demo plays without reading or replacing the normal pract
 });
 
 test('rest cannot be wasted on a seat that has no future turn, including wrap-around',()=>{
-  const s=start(lobby(12),10);
+  const s=start(lobby(12),2);
+  s.shifts=[4,4];
   for(let i=0;i<26;i++)end(s);
   const p=current(s);
   p.hand=[{id:'last-rest',key:'rest'}];
   const choice=E.view(s,p).choices.find(c=>c.card==='last-rest');
-  assert.equal(p.id,'p0');
-  assert.deepEqual(choice.fields[0].options.map(o=>o.value),s.players.slice(1,10).map(q=>q.id));
-  assert.throws(()=>E.act(s,p,{...choice,target:'p11'}));
+  assert.equal(p.id,'p8');
+  assert.deepEqual(choice.fields[0].options.map(o=>o.value),['p0','p1','p2','p3','p4','p5','p9','p10','p11']);
+  assert.throws(()=>E.act(s,p,{...choice,target:'p7'}));
   assert.equal(p.hand.length,1);
   for(let i=0;i<9;i++)end(s);
   current(s).hand=[{id:'last-rest-2',key:'rest'}];

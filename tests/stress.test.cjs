@@ -49,9 +49,50 @@ test('balanced full deck changes frequency but preserves original rules and 149 
   const all=[...s.deck,...s.players.flatMap(p=>p.hand)];
   assert.equal(all.length,149);
   assert.equal(all.filter(c=>c.key==='vote'&&c.value===0).length,profile==='balanced'?4:10);
-  assert.equal(all.filter(c=>c.key==='vote'&&c.value===500).length,profile==='balanced'?1:2);
+  assert.equal(all.filter(c=>c.key==='vote'&&c.value===500).length,profile==='balanced'?0:2);
+  assert.equal(all.filter(c=>c.key==='vote'&&c.value===250).length,profile==='balanced'?3:4);
+  assert.equal(Math.max(...all.map(c=>c.value||0)),profile==='balanced'?250:500);
   assert.equal(all.filter(c=>c.key==='cancel').length,profile==='balanced'?7:6);
   assert.equal(all.filter(c=>c.key==='swap').length,profile==='balanced'?6:8);
+ }
+});
+test('new balanced games cap the joker in choices AND at execution, preserving original and saved games',()=>{
+ for(const profile of ['classic','balanced','stored']){
+   const s=game(6,'quick',profile==='classic'?'classic':'balanced');
+   if(profile==='stored'){delete s.rotatingLaps;E.normalize(s);}
+   const p=s.players.find(q=>q.id===s.turn);p.hand=[{id:'j',key:'joker'}];
+   const v=E.view(s,p),max=profile==='balanced'?250:500;
+   assert.equal(Math.max(...v.choices.filter(c=>typeof c.as==='number').map(c=>c.as)),max);
+   const play=as=>E.act(s,p,{turnId:s.turnId,type:'play',card:'j',as,region:p.regions[0].id});
+   if(profile==='balanced'){
+     for(const value of [251,300,500])assert.throws(()=>play(value));
+     assert.equal(s.moves,3);assert.equal(p.hand[0].id,'j');
+   }
+   play(max);
+   assert.equal(E.view(s,p).players.find(q=>q.id===p.id).boardScore,max);
+ }
+});
+test('balanced opening, first draw and physical bank remain valid at all deck sampling boundaries',()=>{
+ for(const n of [...Array.from({length:65},(_,i)=>i+3),99,129,257]){
+  for(const format of ['quick','standard','classic']){
+   const s=game(n,format);
+   const all=[...s.deck,...s.players.flatMap(p=>p.hand)];
+   assert.equal(all.length,E.bankSize(s));
+   assert.equal(new Set(all.map(c=>c.id)).size,all.length);
+   assert(all.every(c=>c.key!=='vote'||c.value<=250));
+   const first=s.players.findIndex(p=>p.id===s.turn);
+   for(const [seat,p] of s.players.entries()){
+    const hand=p.hand.slice(0,5),distance=(seat-first+n)%n;
+    const draw=distance?s.deck.slice(distance*2-2,distance*2):p.hand.slice(5);
+    const values=hand.filter(c=>c.key==='vote').map(c=>c.value);
+    assert.equal(values.length,2);
+    assert([120,140].includes(values[0]+values[1]));
+    assert.equal(hand.filter(c=>['reverse','aid','cancel','breakSwap','redirectSwap'].includes(c.key)).length,1);
+    assert.equal(draw.filter(c=>c.key==='vote').length,1);
+    assert([40,60,80].includes(draw.find(c=>c.key==='vote').value));
+    assert([...hand,...draw].every(c=>!['joker','double','fee','resign','count','adjourn','confidence','recover'].includes(c.key)));
+   }
+  }
  }
 });
 test('timeout pays minimum face value and avoids burning 500 when 100 is available',()=>{

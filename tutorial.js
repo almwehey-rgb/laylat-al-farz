@@ -7,7 +7,7 @@ const lessons=[
  {title:'ضاعف منطقتك',hint:'منطقتك الأولى فيها 120 صوتًا. العب دبل الصناديق عليها لتضاعف الحصيلة.',instruction:'اختر الدبل ثم المنطقة التي فيها 120 صوت.',type:'play',key:'double',success:'رائع! أصبحت 120 × 2 = 240 صوتًا.'},
  {title:'اعقد بدلًا',hint:'لديك 120 صوتًا وبدر لديه 80. في البدل المتوازن يسجّل كل طرف أصواته مع مكافأة نصف المنطقة الأصغر.',instruction:'اختر البدل، منطقتك ذات الـ120 ثم بدر.',type:'play',key:'swap',success:'سجلت 160 صوتًا وبدر 120. المنطقتان مقفلتان، فلا تُحتسبان مرة أخرى.'},
  {title:'دافع عن نفسك',hint:'بدر لعب «احرق 100» عليك. عندك كرت «صعبة عليك» لإلغاء الهجوم قبل أن ينفّذ.',instruction:'اختر كرت الرد، ثم أكد إلغاء الهجوم.',type:'respond',key:'cancel',success:'ألغيت هجوم بدر. أصواتك بقيت كما هي.'},
- {title:'احرق بأقل خسارة',hint:'عليك حرق 100 صوت أو أكثر. لديك 120 و500 في منطقتين. اختر أقل مجموع يغطي المطلوب.',instruction:'حدد كرت 120 واترك 500، ثم أكد.',type:'burnVotes',success:'حافظت على 500 صوت! في حال كان المتاح أقل من المطلوب، يلزم حرق كل المتاح.'},
+ {title:'احرق بأقل خسارة',hint:'عليك حرق 100 صوت أو أكثر. لديك 120 و250 في منطقتين. اختر أقل مجموع يغطي المطلوب.',instruction:'حدد كرت 120 واترك 250، ثم أكد.',type:'burnVotes',success:'حافظت على 250 صوت! في حال كان المتاح أقل من المطلوب، يلزم حرق كل المتاح.'},
  {title:'اكسب مكافأة الدوائر',hint:'عندك 80 صوت بالدائرة الأولى و60 بالثانية. حط 60 في دائرة ثالثة عشان تكسب مكافأة 60 صوت فوق مجموعك.',instruction:'اختر الـ60 وحطها في المنطقة اللي مكتوب عليها د3.',type:'play',key:'vote',success:'صار مجموعك 260 صوت. جمعت 200 على ثلاث دوائر وكسبت 60 زيادة. حافظ على مناطقك مفتوحة إلى الفرز.'}
 ];
 let step=0,s,me,badr,selected=null,values={},feedback=null;
@@ -28,7 +28,7 @@ function init(){
    me.regions[1].cards=[card('vote','second',60)];
  }
  if(step===3||step===4){
-   me.regions[0].cards=[card('vote','v120',120)];if(step===4)me.regions[1].cards=[card('vote','v500',500)];
+   me.regions[0].cards=[card('vote','v120',120)];if(step===4)me.regions[1].cards=[card('vote','v250',250)];
    if(step===3)me.hand=[card('cancel','cancel')];badr.hand=[card('burn100','attack')];
    s.turn=badr.id;const attack=E.view(s,badr).choices.find(c=>c.card==='attack');
    E.act(s,badr,action(attack,{target:me.id}));
@@ -76,7 +76,7 @@ function commit(){
    ok=me.points===160&&badr.points===120;
   }
   if(step===3)ok=!s.pending&&me.regions[0].cards.some(c=>c.id==='v120');
-  if(step===4)ok=me.regions[1].cards.some(c=>c.id==='v500')&&!me.regions[0].cards.some(c=>c.id==='v120');
+  if(step===4)ok=me.regions[1].cards.some(c=>c.id==='v250')&&!me.regions[0].cards.some(c=>c.id==='v120');
   if(step===5)ok=E.view(s,me).players[0].districtBonus===60;
   feedback={ok,text:ok?lesson.success:'الخطوة صحيحة جزئيًا، لكن جرّب الهدف أو مقدار الأصوات المطلوب في الشرح.'};
  }catch(e){feedback={ok:false,text:e.message};}

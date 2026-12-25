@@ -49,7 +49,55 @@ function actionFrom(choice,values={}){
   for(const f of fields)action[f.name]=values[f.name]??(f.multiple?f.options.map(o=>o.value):f.options[0]?.value);
   return action;
 }
-const pointsOf=p=>p?.boardScore??0;
+// Estimate banked points from public, locked regions only. Practice bots
+// never read the private score sheet, the draw pile, or anyone else's hand.
+const pointsOf=p=>p?p.boardScore+p.regions.reduce((sum,r)=>sum+(r.locked?r.score:0),0):0;
+const openStakes=p=>p?.regions.filter(r=>!r.locked&&r.votes.length)??[];
+function bonusAfterLock(p,stake){
+  if(!p.districtBonus)return 0;
+  const groups=new Set(),strong=new Set();
+  let pair=false;
+  for(const r of p.regions){
+    if(r.locked||r===stake||!r.group)continue;
+    if(r.score>=60)groups.add(r.group);
+    if(r.score>=100){if(strong.has(r.group))pair=true;strong.add(r.group);}
+  }
+  return groups.size>=3?60:pair?40:0;
+}
+// Estimate the marginal return, not the full amount printed on an offer.
+// The region's own votes were already on the board before locking it.
+function tradeValue(view,own,stake,partner,offer,difficulty){
+  if(!stake||!offer||!partner)return -Infinity;
+  const classic=view.swapRule==='classic';
+  const gain=classic?offer.score:Math.min(200,Math.floor(Math.min(stake.score,offer.score)/2));
+  const gift=classic?stake.score:gain;
+  if(view.closing==='adjourn')return stake.score+gain;
+  const lostBonus=(own.districtBonus||0)-bonusAfterLock(own,stake);
+  const future=view.turnsAhead!=null||!view.laps;
+  const giveUpDouble=future&&stake.double&&stake.votes.length<4?60:0;
+  const lastSpace=future&&!own.regions.some(r=>r!==stake&&!r.locked&&r.votes.length<4)?100:0;
+  const lead=pointsOf(partner)-pointsOf(own);
+  const risk=difficulty==='easy'?0:difficulty==='hard'?1.25:1;
+  const leaderCost=lead>0?Math.min(80,lead/4):0;
+  // A low offer would lock a premium region for almost no return.
+  const lowOffer=future?Math.max(0,stake.score-offer.score)/4:0;
+  return gain-lostBonus-lastSpace-giveUpDouble-risk*(leaderCost+lowOffer+Math.max(0,gift-gain));
+}
+function bestSwap(view,own,players,choice,difficulty,offered){
+  const field=choice.fields.find(f=>f.name==='target');
+  const options=field.options.map(o=>players.get(o.value));
+  let best={value:-Infinity};
+  for(const stake of offered?[offered]:openStakes(own)){
+    for(const partner of options)for(const offer of openStakes(partner)){
+      const value=tradeValue(view,own,stake,partner,offer,difficulty);
+      // At equal payouts prefer a partner who is behind, and bank the
+      // riskier unprotected region before a protected one.
+      const score=value-pointsOf(partner)/100-(stake.protected?4:0);
+      if(score>best.value)best={value:score,target:partner.id,region:stake.id};
+    }
+  }
+  return best;
+}
 function chooseOption(options,fn){
   let best,score=-Infinity;
   for(const option of options){
@@ -80,7 +128,6 @@ function targetId(choice,view,players){
   const key=choice.as??view.hand.find(c=>c.id===choice.card)?.key;
   return chooseOption(field.options,o=>{
     const other=players.get(o.value);
-    if(key==='swap')return Math.max(0,...other.regions.filter(r=>!r.locked&&r.votes?.length).map(r=>r.score??0));
     if(key==='burnCard'||key==='exchange')return (other?.handCount??0)*60+pointsOf(other)/4;
     return pointsOf(other);
   });
@@ -93,12 +140,57 @@ function botAction(view,difficulty='normal'){
   for(const p of view.players)for(const r of p.regions)regionsById.set(r.id,r);
   const own=players.get(view.me);
   const keyFor=c=>c.as??view.hand.find(h=>h.id===c.card)?.key;
+  const swapPlans=new Map();
   let chosen;
   if(view.pending){
-    const direct=choices.find(c=>c.type==='respond'&&keyFor(c)==='reverse')??choices.find(c=>c.type==='respond'&&keyFor(c)==='cancel');
-    const accept=choices.find(c=>c.type==='accept');
-    const must=choices.find(c=>['burnVotes','burnCard','steal','pay','allocate','redirect','confidenceVote'].includes(c.type));
-    chosen=direct??must??accept??choices.find(c=>c.type==='pass'||c.type==='decline')??choices[0];
+    const t=view.pending,find=type=>choices.find(c=>c.type===type);
+    const counter=key=>choices.find(c=>['intervene','respond'].includes(c.type)&&keyFor(c)===key&&!c.as)
+      ??choices.find(c=>['intervene','respond'].includes(c.type)&&keyFor(c)===key);
+    const offered=regionsById.get(t.swapRegion);
+    const redirect=find('redirect');
+    if(redirect){
+      const plan=bestSwap(view,own,players,redirect,difficulty,offered);
+      return plan.value>0?actionFrom(redirect,plan):actionFrom(find('decline'));
+    }
+    const accept=find('accept');
+    if(accept){
+      const partner=players.get(t.swapSource??view.turn);
+      const best=chooseOption(accept.fields[0].options,o=>tradeValue(view,own,regionsById.get(o.value),partner,offered,difficulty));
+      if(tradeValue(view,own,regionsById.get(best),partner,offered,difficulty)>0)
+        return actionFrom(accept,{region:best});
+      // A concurrent counter only permits accepting early. Wait for the
+      // normal decline option instead of burning a card to reject an offer.
+      if(find('decline'))return actionFrom(find('decline'));
+      if(!find('pass'))return null;
+    }
+    if(t.kind==='swap'){
+      // In the balanced format the two players settle on regions first.
+      // Passing before acceptance would forfeit the intervention window.
+      if(!t.accepted&&view.laps&&view.mode==='auto')return null;
+      const source=players.get(t.swapSource),target=players.get(t.swapTarget);
+      const other=regionsById.get(t.swapAcceptedRegion)?.score??Math.max(0,...openStakes(target).map(r=>r.score));
+      const stake=offered?.score??0;
+      const gain=view.swapRule==='classic'?Math.max(stake,other):Math.min(200,Math.floor(Math.min(stake,other)/2));
+      const threat=Math.max(pointsOf(source),pointsOf(target));
+      const leader=Math.max(...view.players.filter(p=>!p.out).map(pointsOf));
+      const margin=difficulty==='easy'?100:difficulty==='hard'?-40:0;
+      const foil=pointsOf(target)>pointsOf(source)?counter('redirectSwap')??counter('breakSwap'):counter('breakSwap')??counter('redirectSwap');
+      if(foil&&gain>0&&threat+gain>=leader+margin&&(!foil.as||gain>=100))chosen=foil;
+    }else if(t.kind==='response'){
+      chosen=counter('reverse')??counter('cancel');
+      const aid=counter('aid');
+      if(!chosen&&aid&&!aid.as){
+        // The defended side changes after each counter. Follow its ID,
+        // not the original target, and avoid helping a stronger rival.
+        const ally=players.get(aid.side);
+        const rival=view.players.find(p=>p.name===(ally.name===t.source?t.target:t.source));
+        const gap=pointsOf(rival)-pointsOf(ally);
+        const threshold=difficulty==='easy'?180:difficulty==='hard'?40:80;
+        const ownDeal=t.swapTarget===view.me;
+        if(ownDeal?aid.side===t.swapSource:gap>=threshold&&pointsOf(rival)>=pointsOf(own))chosen=aid;
+      }
+    }
+    chosen??=find('pass')??choices[0];
   }else{
     const rank=c=>{
       if(c.type==='end')return 0;
@@ -114,7 +206,11 @@ function botAction(view,difficulty='normal'){
       switch(key){
         case 'double':return best/12+4;
         case 'protect':return best/30+5;
-        case 'swap':return best/24+pointsOf(target)/80+8;
+        case 'swap':{
+          const plan=bestSwap(view,own,players,c,difficulty);
+          swapPlans.set(c,plan);
+          return plan.value>0?8+plan.value/8:-3;
+        }
         case 'burn100':case 'burn200':case 'burn300':return 7+Math.min(pointsOf(target),Number(key.slice(4)))/15;
         case 'steal':return Math.max(0,...(target?.regions??[]).filter(r=>!r.locked).map(r=>r.score??0))/13+8;
         case 'extraMove':return 60;
@@ -142,6 +238,7 @@ function botAction(view,difficulty='normal'){
       chosen=ranked.sort((a,b)=>hardRank(b)-hardRank(a))[0];
     }else chosen=ranked[0];
   }
+  if(swapPlans.has(chosen))return actionFrom(chosen,swapPlans.get(chosen));
   const values={};
   for(const f of chosen.fields){
     const key=keyFor(chosen);
@@ -207,9 +304,12 @@ async function request(op,input){
       // Keep the wait between human turns manageable without blocking the UI.
       const steps=Math.ceil(game.players.length/6),until=Date.now()+16;
       for(let i=0;i<steps;i++){
-        const pending=game.pending;
+        const pending=game.pending,accepted=pending?.accepted,step=pending?.played?.length;
         if(!advanceBot()||Date.now()>=until)break;
-        if(game.pending&&game.pending!==pending&&E.view(game,human()).choices.length)break;
+        // Acceptance and countering can mutate the same pending object.
+        // Return the new decision to the human before another bot acts.
+        if(game.pending&&(game.pending!==pending||accepted!==game.pending.accepted||step!==game.pending.played?.length)&&
+          E.view(game,human()).choices.length)break;
       }
     }
     if(game.gameRevision!==previous)save();

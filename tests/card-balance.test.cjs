@@ -76,7 +76,7 @@ test('balanced rest preserves the next draw and gives one base move, then wears 
   b.hand=[vote(40)];
   act(s,b,'play',{region:b.regions[0].id});
   assert.equal(s.turn,s.players[2].id);
-  for(const p of [...s.players.slice(2),a])act(s,p,'end');
+  while(s.phase==='playing'&&s.turn!==b.id)act(s,s.players.find(p=>p.id===s.turn),'end');
   assert.equal(s.turn,b.id);
   assert.equal(s.moves,3);
 });
@@ -87,7 +87,7 @@ test('reflected rest affects the source on the next lap, not the current turn',(
   act(s,a,'play',{target:b.id});
   act(s,b,'respond');
   assert.deepEqual([s.turn,s.moves,a.rest,b.rest],[a.id,2,1,0]);
-  for(const p of s.players)act(s,p,'end');
+  do {act(s,s.players.find(p=>p.id===s.turn),'end');} while(s.phase==='playing'&&s.turn!==a.id);
   assert.deepEqual([s.turn,s.moves,a.hand.length,a.rest],[a.id,1,2,0]);
 });
 

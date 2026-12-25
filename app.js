@@ -76,6 +76,8 @@ let cardChoices = [];
 let selectedCard = null;
 let directChoice = null;
 let directValues = {};
+// A draft lives only in this tab. It never becomes a request on its own.
+let turnPlan = null;
 let stateSignature = '';
 let choices = [];
 let locked = false;
@@ -99,12 +101,30 @@ function updateSoundControl() {
   button.title = sound?.supported === false ? 'مؤثرات الصوت غير متوفرة في هذا المتصفح' : label;
   button.disabled = sound?.supported === false;
 }
-function showTableMoment(previous, next) {
+function decisionKey(view) {
+  if (!view || view.phase !== 'playing' || view.paused || view.me === view.judge?.id) return '';
+  if (!view.pending) {
+    if (view.turn !== view.me) return '';
+    return 'move:' + view.cycle + ':' + (view.choices?.find(c => c.turnId)?.turnId ?? view.lap);
+  }
+  const decision = view.choices?.find(c => !['emote','pass'].includes(c.type));
+  if (!decision) return '';
+  const p = view.pending;
+  return ['reply',decision.pendingId,p.kind,p.chain?.length,p.accepted,p.deadline].join(':');
+}
+function showTableMoment(previous, next, prompt) {
   if (!previous || document.hidden) return;
   let title = '', detail = '', emblem = 'vote', key = '';
   const latest = next.activity?.at(-1);
   const fresh = latest && latest.id !== previous.activity?.at(-1)?.id;
-  if (next.phase === 'finished' && previous.phase !== 'finished') {
+  if (prompt) {
+    title = !next.pending ? 'دورك الآن' : objectionWindow() ? 'فرصتك للتدخّل' :
+      ['swap','response'].includes(next.pending.kind) ? 'تقدر ترد الحين' : 'القرار عندك';
+    detail = next.pending?.actionName || next.pending?.label ||
+      (directChoice ? 'راجع خطتك وأكّد أو غيّرها' : 'اختر كرتك');
+    emblem = next.pending ? 'aid' : 'extraDraw';
+    key = prompt;
+  } else if (next.phase === 'finished' && previous.phase !== 'finished') {
     title = 'الصناديق قالت كلمتها'; detail = 'اكتمل الفرز. شوف النتيجة النهائية'; emblem = 'count'; key = 'final:' + next.cycle;
   } else if (next.phase === 'intermission' && previous.phase !== 'intermission') {
     title = 'حانت لحظة الفرز'; detail = 'اكتملت الدورة ' + digits(next.cycle); emblem = 'count'; key = 'count:' + next.cycle;
@@ -114,15 +134,17 @@ function showTableMoment(previous, next) {
     title = 'تمّ البدل'; detail = latest.text; emblem = 'swap'; key = 'event:' + latest.id;
   } else if (fresh && ['respond', 'response'].includes(latest.kind)) {
     title = 'ردّ على الطاولة'; detail = latest.text; emblem = 'aid'; key = 'event:' + latest.id;
-  } else if (next.phase === 'playing' && !next.paused && next.turn === next.me &&
-      (previous.phase !== 'playing' || previous.turn !== next.turn || previous.cycle !== next.cycle)) {
-    title = 'دورك… القرار عندك'; detail = 'عندك ' + digits(next.moves ?? 3) + ' حركات. العبها صح'; emblem = 'extraDraw'; key = 'turn:' + next.cycle + ':' + next.turnAt;
   }
-  if (!title || key === lastMoment) return;
   const panel = byId('table-moment');
   if (!panel) return;
+  if (panel.classList.contains('decision-alert') && !prompt) {
+    if (lastMoment === decisionKey(next)) return;
+    panel.hidden = true;
+  }
+  if (!title || (!prompt && key === lastMoment)) return;
   lastMoment = key;
   clearTimeout(momentTimer);
+  panel.classList.toggle('decision-alert', Boolean(prompt));
   panel.innerHTML = '<span class="moment-emblem">' + iconSvg(emblem) + '</span><div><strong>' + escape(title) + '</strong><p>' + escape(detail) + '</p></div>' +
     '<span class="moment-sparks" aria-hidden="true">' + Array.from({length:12},(_,i)=>'<i style="--spark:' + i + '"></i>').join('') + '</span>';
   panel.hidden = false;
@@ -208,6 +230,7 @@ async function request(op, input) {
 }
 function showEntry() {
   clearTimeout(momentTimer);
+  turnPlan = null;
   lastMoment = '';
   const moment = byId('table-moment');
   if (moment) moment.hidden = true;
@@ -313,12 +336,101 @@ function applyState(payload) {
   const previous = state;
   state = payload.state;
   stateSignature = signature;
+  const decision = decisionKey(state);
+  const prompt = previous && decision && decision !== decisionKey(previous) ? decision : '';
+  if (prompt) {
+    // Interrupt reading, not a decision form that is still valid.
+    for (const dialog of [byId('table-info'),byId('extras-dialog'),document.querySelector('dialog.invite-qr[open]')]) {
+      if (dialog?.open) dialog.close();
+    }
+    const modal = byId('action-dialog');
+    if (modal.open && ((!chosen && !cardChoices.length) || objectionWindow())) {
+      modal.close();
+      selectedCard = null;
+    }
+  }
+  restoreTurnPlan(previous);
   render(previous);
   ambience()?.onState(previous, state);
-  showTableMoment(previous, state);
+  showTableMoment(previous, state, prompt);
 }
 function cardText(card) {
   return card.value == null ? card.name : digits(card.value) + ' صوت';
+}
+function canPrepare(card) {
+  return card && cardFamily(card.key) !== 'reply' &&
+    state.phase === 'playing' && !state.paused && state.turn !== state.me &&
+    state.turnsAhead > 0 && !decisionKey(state) && state.players.some(p => p.id === state.me && !p.out);
+}
+function planEditor(card) {
+  if (!canPrepare(card)) return '';
+  const current = turnPlan?.card === card.id;
+  const mine = state.players.find(p => p.id === state.me);
+  function picker(name, label, options) {
+    if (!options.length) return '';
+    return '<label>' + label + ' (اختياري)<select data-plan-field="' + name + '"><option value="">أختار وقت دوري</option>' +
+      options.map(o => '<option value="' + escape(o.id) + '"' +
+        (current && turnPlan[name] === String(o.id) ? ' selected' : '') + '>' +
+        escape(o.name) + ' · ' + digits(o.score ?? o.boardScore) + ' صوت</option>').join('') + '</select></label>';
+  }
+  const ownRegion = ['vote','protect','double','swap'].includes(card.key);
+  const opponent = cardFamily(card.key) === 'attack' && card.key !== 'fee';
+  return '<div class="plan-editor"><p>جهّز أول حركة لدورك. خطتك خاصة في هالصفحة والكرت يحتاج تأكيدك.</p>' +
+    (ownRegion ? picker('region','منطقتك',mine.regions.filter(r => !r.locked &&
+      (card.key === 'vote' ? r.votes.length < 4 : card.key === 'double' ? !r.double :
+        card.key === 'protect' ? !r.protected : r.votes.length > 0))) : '') +
+    (opponent ? picker('target',card.key === 'swap' ? 'شريك البدل' : 'المرشح',
+      state.players.filter(p => p.id !== mine.id && !p.out)) : '') +
+    '<button type="button" class="primary" data-save-plan="' + escape(card.id) + '">' +
+    (current ? 'تحديث خطتي' : turnPlan ? 'بدّل الكرت المجهّز' : 'جهّز لدوري') + '</button>' +
+    (current ? '<button type="button" class="utility" data-clear-plan>إلغاء خطتي</button>' : '') + '</div>';
+}
+function saveTurnPlan(button) {
+  const id = button.dataset.savePlan;
+  if (id && !canPrepare(state.hand.find(card => card.id === id))) return;
+  turnPlan = id ? {card:id} : null;
+  if (turnPlan) {
+    for (const field of byId('action-fields').querySelectorAll('[data-plan-field]')) {
+      if (field.value) turnPlan[field.dataset.planField] = field.value;
+    }
+  }
+  byId('action-dialog').close();
+  clearDirect();
+  render(state);
+}
+function supportsDirect(choice) {
+  return ['play','steal','allocate','accept','redirect'].includes(choice.type) && choice.fields?.length &&
+    choice.fields.every(f => !f.multiple && ['region','target'].includes(f.name));
+}
+function restoreTurnPlan(previous) {
+  if (!turnPlan) return;
+  const mine = state.players.find(p => p.id === state.me);
+  if (state.phase !== 'playing' || previous?.me !== state.me || previous.cycle !== state.cycle ||
+      !mine || mine.out || state.turnsAhead == null || (turnPlan.ready && state.turn !== state.me) ||
+      !state.hand.some(c => c.id === turnPlan.card)) {
+    turnPlan = null;
+    return;
+  }
+  if (state.turn !== state.me || state.pending || state.paused) return;
+  if (turnPlan.ready) return;
+  handFilter = 'all';
+  focusedBoard = state.me;
+  const available = state.choices.filter(c => c.type === 'play' && c.card === turnPlan.card);
+  if (available.length !== 1 || !supportsDirect(available[0])) {
+    // Complex cards still need the usual picker, never auto-open or auto-play them.
+    if (!available.length) turnPlan = null;
+    else turnPlan.ready = true;
+    return;
+  }
+  directChoice = available[0];
+  directValues = {};
+  selectedCard = turnPlan.card;
+  // Rebuild from live options so an expired target can never be submitted.
+  for (const field of directChoice.fields) {
+    const option = field.options.find(o => String(o.value) === turnPlan[field.name]);
+    if (option) directValues[field.name] = option.value;
+  }
+  turnPlan = null;
 }
 function directField(){
   return directChoice?.fields.find(f=>!Object.hasOwn(directValues,f.name));
@@ -333,6 +445,10 @@ function balancedTable(){
 function lapLabel(){
   if(!state.laps)return '';
   return state.phase==='lobby' ? digits(state.laps)+' لفات لكل دورة' : 'اللفة '+digits(state.lap||1)+' من '+digits(state.laps);
+}
+function nextLapLabel(){
+  const opener=state.players.find(p=>p.id===state.nextLapFirst);
+  return opener?'بداية اللفة الجاية · '+escape(opener.name):'';
 }
 function turnPosition(){
   if(state.phase!=='playing'||state.paused)return '';
@@ -373,11 +489,18 @@ function updateInfoClock(){
 function tableInfo(section){
   const dialog=byId('table-info');
   if(!state||section==='secret'&&!hasPrivateLedger()){if(dialog.open)dialog.close();return;}
-  const titles={help:'كيف ألعب؟',bonus:'دوائر اللعبة',secret:'القيد الخاص',events:'آخر الحركات',cards:'يد المرشح'};
+  const titles={help:'كيف ألعب؟',bonus:'دوائر اللعبة',secret:'القيد الخاص',events:'آخر الحركات',cards:'يد المرشح',lap:'ترتيب اللفات'};
   if(!Object.hasOwn(titles,section))return;
   let content='';
   if(section==='secret'){
     content='<p class="secret-banner">لعيونك فقط <b data-secret-time></b></p>'+scoreSection('القيد التراكمي',state.ledger,true)+ledgerEntries(state.entries);
+  }else if(section==='lap'){
+    const first=state.players.find(p=>p.id===state.lapFirst);
+    const active=state.players.find(p=>p.id===state.turn);
+    content='<h3>'+lapLabel()+'</h3><p>بداية اللفة · '+escape(first?.name)+'</p>'+
+      '<p>الدور الحين · '+escape(active?.name)+' · '+escape(turnPosition())+'</p>'+
+      '<h3>'+(nextLapLabel()||'هذي آخر لفّة')+'</h3>'+
+      '<p>كل مرشح مستمر يلعب مرة في كل لفة. تتغيّر البداية بين اللفات، والمقاعد تظل ثابتة.</p>';
   }else if(section==='bonus'){
     content=bonusRules();
   }else if(section==='events'){
@@ -389,10 +512,13 @@ function tableInfo(section){
     content='<p>أعلى مجموع أصوات بعد آخر فرز يفوز.</p><ol>'+
       '<li>تبدأ بخمسة كروت وتسحب كرتين تلقائيًا في دورك.</li>'+
       '<li>عندك عادةً ثلاث حركات. اختر كرت أصوات، اضغط منطقة مضيئة ثم أكّد. في كل منطقة أربع خانات.</li>'+
+      '<li>وأنت تنتظر، اضغط كرتًا من يدك وجهّزه لدورك. اختيارك خاص في هالصفحة وتقدر تغيّره. ما ينلعب الكرت إلا بتأكيدك لما يجي دورك.</li>'+
       '<li>للهجوم أو البدل، اختر الكرت ثم المرشح المضيء. إذا أحد هاجمك استخدم كرت رد متاح أو مرّر.</li></ol>'+
       '<p>اضغط اسم أي مرشح لمعاينة مناطقه. اضغط كرتًا غير متاح لمعرفة السبب.</p>'+
       '<h3>متى يصير الفرز؟</h3><p>'+(state.laps?'بعد '+digits(state.laps)+' لفات في كل دورة. كل لفة تمرّ على المرشحين مرة، والسحب الإضافي له رزمة مستقلة.':'بعد نفاد البنك وإكمال الدور.')+
-      ' بعض الكروت قد تنهي دورة وسطى مبكرًا.</p>'+(balancedTable()?bonusRules():'')+
+      ' بعض الكروت قد تنهي دورة وسطى مبكرًا.</p>'+
+      (state.nextLapFirst?'<p>يتغيّر أول لاعب بين اللفات. '+nextLapLabel()+'. تابع عدّاد «قبلك».</p>':'')+
+      (balancedTable()?bonusRules():'')+
       '<a href="/tutorial.html" target="_blank" rel="noopener">جرّب درسًا تفاعليًا</a> · <a href="/guide.html" target="_blank" rel="noopener">دليل الكروت</a>';
   }
   const same=dialog.open&&dialog.dataset.info===section;
@@ -409,11 +535,6 @@ function tableInfo(section){
 function refreshInfo(previous){
   const dialog=byId('table-info');
   const showing=dialog.dataset.info;
-  if(objectionWindow() && choices.some(c=>c.type==='intervene') && !previous?.pending?.accepted){
-    if(dialog.open)dialog.close();
-    for(const id of ['extras-dialog','action-dialog'])if(byId(id).open)byId(id).close();
-    return;
-  }
   if(dialog.open&&(!state||state.phase!==previous?.phase||showing==='secret'&&!hasPrivateLedger()||showing==='cards'&&!state.inspection)){
     byId('info-content').replaceChildren();
     dialog.close();
@@ -450,15 +571,18 @@ function choiceButton(choice) {
 function cardMarkup(card, dealt, index) {
   const vote = card.value != null;
   const playable = choices.some(choice => choice.card === card.id);
+  const planned = turnPlan?.card === card.id;
+  const availableText = planned ? 'خطتك' : playable ? 'العب الكرت' : canPrepare(card) ? 'تجهيز لدوري' : 'عرض التأثير';
   const family = cardFamily(card.key);
   const kind = familyLabels[family];
   const symbol = vote ? digits(card.value) : iconSvg(card.key.startsWith('burn') && card.key !== 'burnCard' ? 'burn' : card.key === 'burnCard' ? 'burn' : card.key, 'card-emblem');
   const corner = vote ? digits(card.value) : card.key === 'double' ? '×2' : card.key === 'extraDraw' ? '+2' : card.key === 'extraMove' ? '+1' : '◆';
   return '<button type="button" class="card card--' + family + (vote ? ' vote' : '') + (playable ? '' : ' unavailable') + (dealt ? ' card-arrival' : '') +
+    (planned ? ' planned' : '') +
     (selectedCard === String(card.id) ? ' selected' : '') + '" data-hand="' + escape(card.id) +
     '"' + (dealt ? ' style="--deal-delay:' + Math.min(index, 5) * 38 + 'ms"' : '') +
-    ' aria-pressed="'+String(selectedCard===String(card.id))+'" aria-label="' + escape(cardText(card) + ' · ' + kind + (playable?'': ' · '+(card.unavailableReason??'غير متاح'))) + '"><span class="card-corner card-corner--top" aria-hidden="true">' + corner + '</span><small class="card-type">' + kind + '</small><b>' + symbol +
-    '</b><strong class="card-name">' + escape(vote ? 'أصوات' : card.key==='extraDraw' && compactViewport.matches ? 'اسحب كرتين' : card.name) + '</strong><span class="card-state">'+(playable?'العب الكرت':'عرض التأثير')+'</span></button>';
+    ' aria-pressed="'+String(selectedCard===String(card.id))+'" aria-label="' + escape(cardText(card) + ' · ' + kind + ' · ' + availableText + (playable?'': ' · '+(card.unavailableReason??'غير متاح'))) + '"><span class="card-corner card-corner--top" aria-hidden="true">' + corner + '</span><small class="card-type">' + kind + '</small><b>' + symbol +
+    '</b><strong class="card-name">' + escape(vote ? 'أصوات' : card.key==='extraDraw' && compactViewport.matches ? 'اسحب كرتين' : card.name) + '</strong><span class="card-state">'+availableText+'</span>'+(planned?'<span class="plan-star" aria-hidden="true">★</span>':'')+'</button>';
 }
 function decisionPreview(card) {
   if (!card) return '';
@@ -480,12 +604,18 @@ function updateTurnTime() {
   const deadline = state.pending ? state.pending.deadline :
     betweenCycles ? state.nextAt : moveTimer ? state.moveDeadline : humanTurn ? state.turnAt + 60000 : null;
   timer.hidden = Boolean(state.paused || !Number.isFinite(deadline));
-  const decisionIsMine = state.phase === 'playing' && !state.paused &&
-    (state.pending ? choices.some(choice=>!['emote'].includes(choice.type)) : state.turn === state.me);
+  const decisionIsMine = Boolean(decisionKey(state));
   if (pocket) pocket.hidden = timer.hidden || !decisionIsMine;
-  if (timer.hidden) return;
   const seconds = Math.max(0, Math.ceil((deadline - serverTime()) / 1000));
   const label = objectionWindow() ? 'مهلة التدخل' : state.pending ? 'وقت الرد' : betweenCycles ? 'الدورة التالية' : moveTimer ? 'وقت الحركة' : 'وقت الدور';
+  for (const clock of document.querySelectorAll('[data-decision-clock]')) {
+    clock.hidden = timer.hidden || !decisionIsMine;
+    if (!clock.hidden) {
+      clock.textContent = label + ' · ' + digits(seconds) + ' ث';
+      clock.classList.toggle('expiring', seconds <= 5);
+    }
+  }
+  if (timer.hidden) return;
   byId('turn-time-label').textContent = label;
   byId('turn-time').textContent = seconds === 0 ?
     (humanTurn ? 'الحكم يقدر ينهي الدور' : 'جاري الحسم…') : digits(seconds) + ' ثانية';
@@ -612,7 +742,7 @@ function actionHub({ event, turnChanged, pending, active, otherChoices, isJudge,
   if (!event && !otherChoices.length && !active) return '';
   const onTurn = active?.id === state.me && !pending && !state.paused && state.phase === 'playing';
   const playChoices = choices.some(choice => choice.type === 'play');
-  const canReply = pending && choices.length > 0;
+  const canReply = pending && Boolean(decisionKey(state));
   const essential = otherChoices.filter(choice => !['move', 'ownBurn'].includes(choice.type)&&!(lobby&&['districts','setDistrictMode'].includes(choice.type)&&state.districtMode!=='legacy'));
   const areaActions = otherChoices.filter(choice => ['move', 'ownBurn'].includes(choice.type));
   const priority=objectionWindow();
@@ -623,13 +753,14 @@ function actionHub({ event, turnChanged, pending, active, otherChoices, isJudge,
   }).join('');
   const heading = isJudge ? 'لوحة الحكم' : priority ? 'قُبل البدل · مهلة التدخل' :
     isHost && (lobby || state.phase === 'intermission') ? 'إدارة الغرفة' :
-    pending ? 'حسم الحركة' : lobby ? 'تجهيز مقعدك' :
+    pending ? (canReply ? 'القرار عندك' : 'حسم الحركة') : lobby ? 'تجهيز مقعدك' :
     onTurn ? 'دورك الآن' : active && state.phase === 'playing' ? 'دور ' + active.name : 'إجراءات المباراة';
   let hint = '';
   if (lobby && (isJudge || isHost)) hint = state.districtMode==='manual'?'تبدأ المباراة بعد أن يؤكد الجميع مناطقهم.':state.districtMode==='undecided'?'بعد اكتمال اللاعبين، حدد طريقة التوزيع ثم ابدأ المباراة.':'تأكد من إعدادات المباراة ثم ابدأ.';
   else if (lobby) hint = state.districtMode==='manual'?'حدد مناطقك ثم أكد الاختيار.':'انتظر صاحب الغرفة يجهز المباراة.';
   else if (state.paused) hint = isJudge ? 'اللعب متوقف. راجع وصف آخر إجراء قبل التراجع، ثم استأنف اللعب.' : 'انتظر الحكم يستأنف اللعب. الخيارات القديمة تتحدث تلقائيًا بعد التصحيح.';
   else if (pending) hint = pendingHint(isJudge, canReply);
+  else if (onTurn && turnPlan?.ready) hint = 'كرتك المجهّز عليه نجمة. اضغطه أو اختر كرت ثاني.';
   else if (onTurn && playChoices) hint = 'اختر كرتًا ثم اضغط الهدف المضيء وأكّد.';
   else if (onTurn) hint = 'تقدر تنهي دورك أو تستخدم أحد الخيارات المتاحة.';
   else if (state.phase === 'intermission') hint = 'راجع نتيجة الدورة تحت الطاولة.';
@@ -645,7 +776,9 @@ function actionHub({ event, turnChanged, pending, active, otherChoices, isJudge,
     (showNotice ? '<p class="action-notice' + (boardChanged ? ' board-arrival' : '') +
       '" role="status">' + escape(event) + '</p>' : '') +
     (pending ? pendingSummary() : '') + directPanel() +
-    (hint && !directChoice ? '<p class="action-hint">' + escape(hint) + '</p>' : '') +
+    (hint && !directChoice ? pending && !priority && document.body.classList.contains('compact-play') ?
+      (canReply ? '<details class="reply-help" id="reply-'+escape(choices[0]?.pendingId)+'"><summary>شلون أرد؟</summary><p>'+escape(hint)+'</p></details>' : '') :
+      '<p class="action-hint">' + escape(hint) + '</p>' : '') +
     (state.pending?.voteProgress ? '<p class="decision-progress" role="status">صوّت <bdi>' + digits(state.pending.voteProgress.cast) + ' / ' + digits(state.pending.voteProgress.eligible) + '</bdi> مرشحين</p>' : '') +
     (interventions.length?'<div class="objection-buttons">'+directInterventions+'</div>':'')+
     (essential.length ? (lobby?'<div class="controls choice-list">'+essential.filter(c=>c.type==='start').map(choiceButton).join('')+'</div>'+ (essential.some(c=>c.type!=='start')?'<details id="lobby-settings" class="lobby-settings"><summary>إعدادات المباراة</summary><div class="controls choice-list">'+essential.filter(c=>c.type!=='start').map(choiceButton).join('')+'</div></details>':''):'<div class="controls choice-list">' + essential.map(choice => choiceButton(choice)).join('') + '</div>') : '') +
@@ -747,6 +880,9 @@ function render(previous) {
     (state.districtLimit?'<span class="moves">'+digits(state.districtLimit)+' مناطق لكل مرشح</span>'+
       (state.plannedBank?'<span class="moves">الرزمة '+digits(state.plannedBank)+' كرت</span>':''):'<span class="moves">الحد الأدنى 3 مرشحين</span>');
   const progress=lapLabel();
+  const nextLap=nextLapLabel();
+  const lapChip=state.lapFirst?'<button type="button" class="lap-chip" data-info="lap" aria-haspopup="dialog">'+progress+' ‹</button>':
+    progress?'<span class="lap-chip">'+progress+'</span>':'';
   const bank='<span class="bank">البنك '+digits(state.deckCount??0)+'</span>'+
     (state.laps&&Number.isFinite(state.bonusCount)?'<span class="bank">الإضافي '+digits(state.bonusCount)+'</span>':'');
   const timeline=state.activity?.slice().reverse().find(e=>e.cycle===state.cycle && !e.corrected && !['turn','cycle','pass','end'].includes(e.kind));
@@ -760,12 +896,16 @@ function render(previous) {
     (state.activity?.length?'<button type="button" data-info="events" class="last-event" aria-haspopup="dialog"><span>'+escape(latestEvent)+'</span> ‹</button>':'<span class="last-event">'+escape(latestEvent)+'</span>')+
     privateButtons+'</div>'+(closing?'<div class="closing" role="status">'+closing+'</div>':''):'';
   const table=finished||state.phase==='intermission'?'':'<section class="table room-top" aria-label="طاولة الانتخابات"><div class="room-meta"><div class="room-identity"><strong>'+escape(phaseLabels[state.phase])+'</strong><small>'+(practiceMode?'تدريب فردي':(autoJudge?'حكم تلقائي':'حكم بشري')+' · '+escape(session.code))+'</small></div>'+
-    '<div class="room-actions">'+invitation+'</div>'+(compact?'<div class="compact-table-actions">'+(progress?'<span class="lap-chip">'+progress+'</span>':'')+'<span class="bank">البنك '+digits(state.deckCount??0)+'</span><button type="button" class="utility more-button" data-more>المزيد <span aria-hidden="true">⋯</span></button></div>':'')+'</div><div class="room-meta compact-meta">'+
+    '<div class="room-actions">'+invitation+'</div>'+(compact?'<div class="compact-table-actions">'+lapChip+'<span class="bank">البنك '+digits(state.deckCount??0)+'</span><button type="button" class="utility more-button" data-more>المزيد <span aria-hidden="true">⋯</span></button></div>':'')+'</div><div class="room-meta compact-meta">'+
     (lobby?lobbyCount+lobbyTimer+(progress?'<span class="moves">'+progress+'</span>':'')+'<span class="moves">'+escape(state.formatLabel??'')+'</span><span class="moves">بدل '+escape(state.swapRuleLabel??'')+'</span><span class="moves">'+escape(state.dealRuleLabel??'')+'</span><span class="moves">'+escape(state.deckProfileLabel??'')+'</span>':bank+(progress?'<span class="moves">'+progress+'</span>':'')+(isJudge?'<span class="moves">الحركات '+digits(state.moves??0)+'</span>':''))+
-    '</div>'+(seating?'<div class="seats'+(players.length>6?' large-roster':'')+'" role="group" aria-label="المرشحون">'+seating+'</div>':'<p class="muted-copy">شارك الدعوة مع المرشحين.</p>')+tableStatus+'</section>';
+    (nextLap?'<span class="moves next-lap">'+nextLap+'</span>':'')+'</div>'+(seating?'<div class="seats'+(players.length>6?' large-roster':'')+'" role="group" aria-label="المرشحون">'+seating+'</div>':'<p class="muted-copy">شارك الدعوة مع المرشحين.</p>')+tableStatus+'</section>';
   const playableCount=hand.filter(c=>choices.some(a=>a.card===c.id)).length;
-  const shownHand=handFilter==='playable'?hand.filter(c=>choices.some(a=>a.card===c.id)):hand;
-  const handPanel=me&&isPlaying?'<section class="hand-panel hand-dock"><div class="section-title"><div class="hand-title"><h2>يدك <span class="hand-count">'+digits(hand.length)+'</span></h2><span class="playable-count">'+digits(playableCount)+' متاح</span></div><div class="hand-filter" aria-label="عرض الكروت"><button type="button" data-hand-filter="all" aria-pressed="'+(handFilter==='all')+'">الكل</button><button type="button" data-hand-filter="playable" aria-pressed="'+(handFilter==='playable')+'">المتاح</button></div></div>'+
+  const preparing=!playableCount && hand.some(canPrepare);
+  const shownHand=!preparing && handFilter==='playable'?hand.filter(c=>choices.some(a=>a.card===c.id)):hand;
+  const planHint=turnPlan?'اضغط ★ لتعديل خطتك':'اضغط كرتًا لتجهيزه لدورك';
+  const handTools=preparing?'<span class="plan-hint" role="status">'+planHint+'</span>':
+    '<div class="hand-filter" aria-label="عرض الكروت"><button type="button" data-hand-filter="all" aria-pressed="'+(handFilter==='all')+'">الكل</button><button type="button" data-hand-filter="playable" aria-pressed="'+(handFilter==='playable')+'">المتاح</button></div>';
+  const handPanel=me&&isPlaying?'<section class="hand-panel hand-dock"><div class="section-title"><div class="hand-title"><h2>يدك <span class="hand-count">'+digits(hand.length)+'</span></h2>'+(preparing?'':'<span class="playable-count">'+digits(playableCount)+' متاح</span>')+'</div>'+handTools+'</div>'+
     (shownHand.length?'<div class="hand">'+shownHand.map((card,index)=>cardMarkup(card,Boolean(previous&&!knownCards.has(card.id)),index)).join('')+'</div>':'<p class="muted-copy empty-hand">'+(hand.length?'لا توجد كروت متاحة الآن. اضغط الكل لعرض يدك.':'ما عندك كروت في اليد.')+'</p>')+'</section>':'';
   const board=(isPlaying||lobby&&state.districtMode==='legacy'&&me?.regions?.length)?'<section class="hand-panel board-panel" aria-label="المناطق">'+
     (viewingPlayer?'<div class="board-navigation"><span>'+(viewingPlayer.id===me?.id?'لوحتك الشخصية':'لوحة المرشح')+'</span>'+(me&&viewingPlayer.id!==me.id?'<button type="button" class="utility" data-own-board>مناطقي</button>':'')+'<small>اختر مرشحًا أعلاه لعرض مناطقه</small></div>'+regionGroup(viewingPlayer,changedRegions):'')+
@@ -775,7 +915,7 @@ function render(previous) {
   const secondary=(isPlaying?activityMarkup(state.activity):'')+reactionMarkup(newReaction)+historyPanel+
     (discard.length&&isPlaying?'<section class="hand-panel"><details id="discard"><summary>الساحة المكشوفة · '+digits(discard.length)+'</summary><div class="discards">'+discard.slice().reverse().map(card=>'<span>'+escape(cardText(card))+'</span>').join('')+'</div></details></section>':'');
   const areaChoices=otherChoices.filter(c=>['move','ownBurn'].includes(c.type));
-  const extras=compact?'<div class="room-meta compact-banks">'+bank+'</div><div class="extra-header-actions">'+invitation+'<a class="utility" href="/guide.html" target="_blank" rel="noopener">دليل اللعب</a><a class="utility" href="/tutorial.html" target="_blank" rel="noopener">تعلّم اللعب</a></div>'+
+  const extras=compact?'<div class="room-meta compact-banks">'+bank+(nextLap?'<span class="moves next-lap">'+nextLap+'</span>':'')+'</div><div class="extra-header-actions">'+invitation+'<a class="utility" href="/guide.html" target="_blank" rel="noopener">دليل اللعب</a><a class="utility" href="/tutorial.html" target="_blank" rel="noopener">تعلّم اللعب</a></div>'+
     (areaChoices.length?'<section class="hand-panel"><details id="extra-area"><summary>نقل أو حرق أصوات مناطقي</summary><div class="controls">'+areaChoices.map(choiceButton).join('')+'</div></details></section>':'')+
     secondary:'';
   byId('extras-content').innerHTML=extras;
@@ -887,7 +1027,7 @@ function clearDirect(){
   directChoice=null;directValues={};selectedCard=null;
 }
 function beginDirect(choice){
-  if(!['play','steal','allocate','accept','redirect'].includes(choice.type)||!choice.fields?.length||!choice.fields.every(f=>!f.multiple&&['region','target'].includes(f.name)))return false;
+  if(!supportsDirect(choice))return false;
   directChoice=choice;directValues={};selectedCard=choice.card?String(choice.card):null;
   render(state);
   if(document.body.classList.contains('compact-play')&&directField()?.name==='region'){const panel=byId('room').querySelector('.game-board');if(panel)panel.scrollTop=0;}
@@ -901,8 +1041,11 @@ function chooseDirect(type,value){
 function showCard(cardId) {
   const card = state.hand.find(card => String(card.id) === cardId);
   if (!card) return;
+  const refresh=directChoice||turnPlan?.ready && !state.pending;
+  if(turnPlan?.ready && !state.pending)turnPlan=null;
   clearDirect();
   selectedCard = cardId;
+  if(refresh)render(state);
   for (const button of byId('room').querySelectorAll('[data-hand]')) button.classList.toggle('selected', button.dataset.hand === selectedCard);
   const available = choices.filter(choice => String(choice.card) === cardId);
   if (available.length === 1 && objectionWindow() && available[0].type==='intervene'){
@@ -919,7 +1062,7 @@ function showCard(cardId) {
   byId('action-fields').innerHTML = decisionPreview(card) + (card.description ? '<p class="muted-copy">' + escape(card.description) + '</p>' : '') +
     (available.length ? '<div class="controls">' + available.map((choice, index) =>
       '<button type="button" class="primary" data-card-choice="' + index + '">' + escape(choice.label) + '</button>').join('') +
-      '</div>' : '<p class="muted-copy unavailable-note">'+escape(card.unavailableReason??'ما تقدر تلعب هالكرت الحين.')+'</p>');
+      '</div>' : planEditor(card) || '<p class="muted-copy unavailable-note">'+escape(card.unavailableReason??'ما تقدر تلعب هالكرت الحين.')+'</p>');
   byId('cancel-action').textContent = 'رجوع';
   byId('action-dialog').showModal();
 }
@@ -1024,6 +1167,8 @@ function roomClick(event) {
   if(event.target.closest('[data-more]')){if(!byId('extras-dialog').open)byId('extras-dialog').showModal();return;}
   if(event.target.closest('[data-extra-close]')){byId('extras-dialog').close();return;}
   if (locked) return;
+  const planButton=event.target.closest('[data-save-plan],[data-clear-plan]');
+  if(planButton){saveTurnPlan(planButton);return;}
   const modeButton=event.target.closest('[data-district-mode]');
   if(modeButton){
     const c=choices.find(c=>c.type==='setDistrictMode'), value=modeButton.dataset.districtMode;
@@ -1156,11 +1301,17 @@ byId('action-form').addEventListener('submit', async event => {
   }
 });
 byId('action-dialog').addEventListener('close', () => {
+  if(byId('action-dialog').open)return;
   chosen = null;
   chosenRequestId = null;
   cardChoices = [];
-  if(!directChoice)selectedCard = null;
-  for (const button of byId('room').querySelectorAll('.card.selected')) button.classList.remove('selected');
+  if(!directChoice){
+    selectedCard = null;
+    for (const button of byId('room').querySelectorAll('.card.selected')) {
+      button.classList.remove('selected');
+      button.setAttribute('aria-pressed','false');
+    }
+  }
 });
 byId('cancel-action').onclick = () => byId('action-dialog').close();
 byId('room').onclick = roomClick;
