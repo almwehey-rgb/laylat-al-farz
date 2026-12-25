@@ -456,3 +456,125 @@ body.compact-play .room-top button.lap-chip{background:#173934;border:1px solid 
 @media(max-width:370px){
  body.compact-play #room .card .plan-star{width:14px;height:14px;font-size:10px;left:2px;top:2px}
 }
+
+/* Table contrast and touch cues. The viewed seat stays mint even when
+   inspecting a different player. Gold follows the active turn. */
+body[data-phase=playing] #room>.room-top.table{
+  background:linear-gradient(165deg,#163f39,#102830 82%);
+  border-color:#4a7367;
+}
+#room .room-top .seat{background:#142f35;border-color:#365053}
+#room .seat:not(.chosen) .seat-info strong{color:#fff8e6}
+#room .seat:not(.chosen) .seat-info small{color:#c3d9d2}
+#room .seat:not(.chosen) .seat-score b{color:#ffe1a4}
+#room :is(.seat-score b,.region-score,.action-clock strong,.hand-count,.card.vote b){font-variant-numeric:tabular-nums}
+body[data-phase=playing] #room .seat.viewing:not(.active,.target,.chosen){
+  background:#19443e;border-color:#71b7a1;box-shadow:inset 0 -2px #83e2bf;
+}
+body[data-phase=playing] #room .seat.active:not(.chosen,.target){
+  background:linear-gradient(120deg,#ffedbc,#ecc272);
+  border-color:#ffedbd;box-shadow:inset 0 0 0 1px #fff3c789;
+}
+#room .seat.active:not(.chosen,.target) :is(.seat-info strong,.seat-info small,.seat-score b,.seat-score small){color:#16382e}
+#room .seat.active .turn{background:#123d31;color:#fff3d4;border:1px solid #f8d78f;font-weight:800}
+#room .seat:has(.offline){border-style:dashed}
+#room .table-status .next-up{color:#113328;background:#ffe09e}
+body[data-phase=playing] #room .board-panel{
+  background:linear-gradient(140deg,#145344,#0a3a32);border-color:#508471;
+}
+#room .region:not(.locked,.target,.chosen){
+  background:linear-gradient(145deg,#fffbef,#f3ead3);
+  border-color:#e9d5aa;box-shadow:inset 0 1px #fffef8,0 2px #062c27;
+}
+#room .region .region-name{color:#173e31}
+#room .region .group-tag{background:#dcebdc;color:#134335;border-color:#98b7a1}
+#room .region .region-score{color:#0d543c;font-weight:800}
+#room .region :is(.vote-values,small){color:#394f44;font-weight:600}
+#room .region .region-slots i{background:#d7d6c1;border-color:#abae95}
+#room .region .region-slots i.filled{background:#157052;border-color:#136445}
+#room .region.locked{background:#c5d3cc;opacity:1;box-shadow:none;border-style:dashed;border-color:#799985}
+/* Thin inset rings let adjacent targets stay distinct in a tight grid. */
+#room :is(.seat,.region).target{animation:none;outline:2px solid #f5cb70;outline-offset:-2px;box-shadow:none}
+#room .seat.target{background:#24544a}
+#room .region.target{background:#fff0be}
+#room :is(.seat,.region).chosen{background:#cff7df;outline:3px solid #3eb181;outline-offset:-3px;box-shadow:none}
+#room .action-hub.your-turn:not(.awaiting-response){background:#fff4d7;border-color:#e8c173;box-shadow:inset -4px 0 #d99b36}
+#room .action-hub.awaiting-response.action-sticky{background:#e5f5f1;border-color:#7ec2b0;box-shadow:inset -4px 0 #138161}
+#room .action-hub .turn{color:#fff9e4;background:#155040}
+#room .action-hub .target-panel .primary{background:#116049;color:#fffaf0}
+#room .action-hub .action-clock.expiring strong{color:#84281f}
+/* Keep the seven-card hand readable even while waiting or preparing a move. */
+body[data-phase=playing] #room .hand-dock{background:#0b2228;border-color:#4d7869}
+#room .hand-title h2{color:#fff4cd}
+#room .hand-title .hand-count{color:#ffe5a8}
+#room .hand-title .playable-count{color:#b2ebca}
+#room .hand-filter button[aria-pressed=true]{background:#f6d492;color:#162e26}
+#room .hand-dock .card.vote{background:linear-gradient(150deg,#236353,#0c4037)}
+#room .hand-dock .card--attack{background:linear-gradient(150deg,#813e36,#50292b)}
+#room .hand-dock .card--reply{background:linear-gradient(150deg,#285978,#173752)}
+#room .hand-dock .card--self{background:linear-gradient(150deg,#575e38,#303820)}
+#room .hand-dock .card :is(b,.card-name){color:#fff8df}
+#room .hand-dock .card .card-emblem{color:#ffdfa3}
+#room .hand-dock .card:not(.unavailable)::before{border-color:#ffe3a23d}
+#room .hand-dock .card.unavailable:not(.planned){border-color:#72918b;opacity:.92;filter:saturate(.47)}
+#room .hand-dock .card.planned{box-shadow:inset 0 0 0 2px #f8d586}
+#room .hand-dock .card.selected{
+  background:linear-gradient(140deg,#fff3cc,#efcb80);
+  outline:2px solid #ffedb7;outline-offset:-2px;box-shadow:inset 0 0 0 4px #986825;
+}
+#room .hand-dock .card.selected :is(b,.card-name,.card-emblem,.card-type){color:#14372d;filter:none;text-shadow:none}
+#room .hand-dock .card.selected .card-state{background:#174435;color:#fff5cd;opacity:1}
+body[data-phase=playing] #room :is(button,summary):focus-visible{outline:3px solid #fff8d0;outline-offset:-3px;box-shadow:inset 0 0 0 5px #155941}
+@media (hover:hover){
+  #room :is(.region,.seat).target:hover{background:#ffe6a6;outline-color:#b87d18}
+  #room .seat.target:hover :is(.seat-info strong,.seat-info small,.seat-score b,.seat-score small){color:#153c32}
+  #room .hand-dock .card:not(.unavailable,.selected):hover{border-color:#ffefb7;box-shadow:inset 0 0 0 1px #ffdf91}
+}
+@media(min-width:740px){
+  body[data-phase=playing] #room .seat-info small{font-size:11px}
+  body[data-phase=playing] #room .seat .turn{font-size:11px;line-height:1.05;padding:2px 6px;top:-7px}
+  body[data-phase=playing] #room .region .region-name{font-size:15px}
+  body[data-phase=playing] #room .region small{font-size:12px}
+  body[data-phase=playing] #room .game-grid:has(.with-hand){align-items:stretch}
+  body[data-phase=playing] #room .game-grid:has(.with-hand) :is(.board-panel,.action-hub){height:100%;box-sizing:border-box}
+  #room .hand-dock .card:not(.unavailable) .card-state{opacity:1}
+}
+@media(max-width:739px){
+  body.compact-play #room .seat .turn{left:2px;top:-5px;font-size:10px;line-height:1.05;padding:1px 4px;border-radius:5px}
+  body.compact-play #room .seat.active .seat-score{padding-top:4px}
+  body.compact-play #room .seat-info strong{line-height:1.22}
+  body.compact-play #room .regions:has(>:nth-child(3):last-child) .region small{text-align:center}
+  body.compact-play #room .hand-dock .card.selected{transform:none}
+  body.compact-play #room .hand-dock .card.selected::after{background:#143e32;border-color:#fff0bb}
+  body.compact-play #room .hand-dock .card .card-name{line-height:1.22}
+  body.compact-play #room .action-hub .section-title{padding-inline-start:3px}
+}
+/* On short phones a fourth column keeps the full table in three rows.
+   The roster can still scroll when longer status lines need more space. */
+@media(min-width:320px) and (max-width:739px) and (min-height:640px){
+  body.compact-play #room .large-roster:has(>:nth-child(12):last-child){
+    grid-template-columns:repeat(4,minmax(0,1fr))
+  }
+}
+@media(min-width:320px) and (max-width:369px) and (min-height:640px),
+      (min-width:370px) and (max-width:739px) and (min-height:640px) and (max-height:680px){
+  body.compact-play #room .large-roster:has(>:nth-child(12):last-child){
+    max-height:126px;padding:5px 1px 2px;gap:4px 3px;
+  }
+  body.compact-play #room .large-roster:has(>:nth-child(12):last-child) .seat{
+    min-height:36px;padding:3px;gap:2px;
+  }
+  body.compact-play #room .large-roster .seat-info strong{font-size:11px}
+  body.compact-play #room .large-roster .seat-score b{font-size:13px}
+  body.compact-play #room .large-roster .seat-info small{line-height:1.12}
+}
+@media(max-width:739px) and (min-height:680px){
+  body.compact-play #room .regions:has(>:nth-child(3):last-child) .region-slots{display:flex;gap:3px;margin-block:2px}
+  body.compact-play #room .region-slots i{width:10px;height:4px}
+}
+@media(min-width:370px) and (max-width:739px) and (min-height:715px){
+  body.compact-play #room .regions:has(>:nth-child(3):last-child) .region{gap:4px}
+  body.compact-play #room .regions:has(>:nth-child(3):last-child) .region-name{font-size:14px}
+  body.compact-play #room .regions:has(>:nth-child(3):last-child) .region-score{font-size:29px}
+  body.compact-play #room .regions:has(>:nth-child(3):last-child) .vote-values{font-size:11px;line-height:1.2}
+}

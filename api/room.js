@@ -52,6 +52,7 @@ function createHandler(store = storage) {
           plannedCycles:view.plannedCycles,formatLabel:view.formatLabel,swapRuleLabel:view.swapRuleLabel,turn:view.turn,
           districtMode:view.districtMode,districtLimit:view.districtLimit,deckProfile:view.deckProfile,
           lap:view.lap,laps:view.laps,closing:view.closing,bonusCount:view.bonusCount,nextTurn:view.nextTurn,
+          parallel:view.parallel,untilRally:view.untilRally,
           deckCount:view.deckCount,moves:view.moves,players:view.players,notice:view.notice,pending:view.pending,
           results:view.results,ledger:view.phase==='finished'?view.ledger:undefined,activity:view.activity,serverNow:view.serverNow,
           turnAt:view.turnAt,moveDeadline:view.moveDeadline,nextAt:view.nextAt,paused:view.paused}});
@@ -85,10 +86,13 @@ function createHandler(store = storage) {
       // A group may scan the same QR or reserve districts at once. Stagger
       // conflicting writes and always recheck eligibility on the latest lobby.
       const reserving = op === 'act' && action.type === 'districts';
-      const lobbyWrite = op === 'join' || reserving;
+      // A rally accepts twelve independent private picks against the same
+      // pending id. Retry a simultaneous write only inside that exact window.
+      const rallyWrite=op==='act'&&['rally','rallyMove','rallyPass'].includes(action.type)&&typeof action.pendingId==='string';
+      const burstWrite = op === 'join' || reserving || rallyWrite;
       const retryDeadline = Date.now() + 9000;
-      for (let attempt = 0; lobbyWrite ? Date.now() < retryDeadline : attempt < 5; attempt++) {
-        if (lobbyWrite && attempt) {
+      for (let attempt = 0; burstWrite ? Date.now() < retryDeadline : attempt < 5; attempt++) {
+        if (burstWrite && attempt) {
           const delay = randomInt(15, Math.min(600, 60 * attempt));
           await new Promise(resolve => setTimeout(resolve, delay));
         }
@@ -121,7 +125,8 @@ function createHandler(store = storage) {
           const sameDraft = initialDraft && state.phase === 'lobby' && state.districtMode === 'manual' &&
             state.districtDraft === initialDraft && !actor.districts?.length;
           const concurrentAid = taggedResponse && retryGameRevision !== undefined && gameRevision === retryGameRevision + 1;
-          if (!receipt && retryGameRevision !== undefined && retryGameRevision !== gameRevision && !concurrentAid && !sameDraft)
+          const sameRally=rallyWrite&&state.pending?.kind==='rally'&&action.pendingId===state.pending.id;
+          if (!receipt && retryGameRevision !== undefined && retryGameRevision !== gameRevision && !concurrentAid && !sameDraft && !sameRally)
             throw problem(409, 'تغيّرت حالة الغرفة. حدّث الطاولة وجرّب الحركة مرة ثانية.');
           if (engine.tick(state)) {
             state.gameRevision = gameRevision + 1;

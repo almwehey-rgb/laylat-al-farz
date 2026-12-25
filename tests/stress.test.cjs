@@ -83,7 +83,7 @@ test('balanced opening, first draw and physical bank remain valid at all deck sa
    const first=s.players.findIndex(p=>p.id===s.turn);
    for(const [seat,p] of s.players.entries()){
     const hand=p.hand.slice(0,5),distance=(seat-first+n)%n;
-    const draw=distance?s.deck.slice(distance*2-2,distance*2):p.hand.slice(5);
+    const draw=distance&&!s.parallel?s.deck.slice(distance*2-2,distance*2):p.hand.slice(5);
     const values=hand.filter(c=>c.key==='vote').map(c=>c.value);
     assert.equal(values.length,2);
     assert([120,140].includes(values[0]+values[1]));

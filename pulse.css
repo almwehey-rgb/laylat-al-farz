@@ -1,0 +1,60 @@
+/* Shared turns keep the timer, response count and one action in view. */
+#room .rally-hub.action-hub{
+  display:grid;
+  align-content:center;
+  align-items:center;
+  grid-template-columns:minmax(0,1fr) auto;
+  gap:8px 12px;
+  color:#193b32;
+  background:linear-gradient(120deg,#fff8e4,#f8ebc7);
+  border-color:#dab46a;
+  box-shadow:inset -4px 0 #c38a32;
+}
+#room .rally-hub.rally-done{
+  background:linear-gradient(120deg,#edf9ed,#dceee6);
+  border-color:#89beaa;box-shadow:inset -4px 0 #2d8765;
+}
+#room .rally-hub .section-title{
+  display:flex;align-items:center;justify-content:flex-start;gap:8px;margin:0;
+}
+#room .rally-hub .section-title h2{margin:0;color:#153e31;line-height:1.3}
+#room .rally-stage,#room .rally-link,#room .rally-pass,#room .rally-move{
+  font:inherit;font-size:14px;font-weight:700;line-height:1.2;white-space:nowrap;
+  padding:6px 11px;min-height:34px;border:1px solid #b5934b;
+  border-radius:8px;background:#fff7df;color:#674413;cursor:pointer;
+}
+#room .rally-link{background:#214439;color:#ffe4ac}
+#room .rally-hub .action-clock{grid-column:1/-1;grid-row:2;margin:0}
+#room .rally-count{
+  grid-column:2;grid-row:1;font-size:14px;font-weight:700;
+  color:#215241;white-space:nowrap;
+}
+#room .rally-count bdi{font-weight:800;font-variant-numeric:tabular-nums}
+#room .rally-hub .rally-prompt{
+  grid-column:1/-1;display:flex;gap:10px;align-items:center;justify-content:space-between;
+}
+#room .rally-prompt p{margin:0;color:#234638;font-size:15px;line-height:1.55;min-width:0;flex:1}
+#room .rally-pass{padding-inline:18px;min-height:42px;border-color:#75927a;background:#fffdf2;color:#164235}
+#room .rally-move{min-height:42px;background:#116049;color:#fffaf0;border-color:#116049}
+#room .rally-hub .target-panel{grid-column:1/-1;margin:0}
+@media(max-width:739px){
+  body.compact-play #room .rally-hub.action-hub{
+    padding:5px 9px 5px 6px;gap:3px 6px;
+    grid-template-columns:minmax(0,1fr) minmax(65px,24%) auto;
+  }
+  body.compact-play #room .rally-hub .section-title{padding:0;gap:4px}
+  body.compact-play #room .rally-hub .section-title h2{font-size:14px}
+  body.compact-play #room .rally-stage{font-size:12px;min-height:30px;padding:4px 6px}
+  body.compact-play #room .rally-count{grid-column:3;font-size:12px}
+  body.compact-play #room .rally-hub .action-clock{grid-column:2;grid-row:1}
+  body.compact-play #room .rally-prompt p{font-size:13px;line-height:1.38}
+  body.compact-play #room .rally-prompt{gap:5px}
+  body.compact-play #room .rally-pass,body.compact-play #room .rally-move{min-height:36px;padding:5px 10px;font-size:13px}
+  body.compact-play #room .rally-hub .target-panel small{display:none}
+}
+@media(max-width:360px){
+  body.compact-play #room .rally-hub .section-title h2{font-size:12px}
+  body.compact-play #room .rally-stage{font-size:11px;padding-inline:3px}
+  body.compact-play #room .rally-count{font-size:11px}
+  body.compact-play #room .rally-prompt p{font-size:12px}
+}

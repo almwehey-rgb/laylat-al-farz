@@ -5,9 +5,10 @@ const fs=require('node:fs');
 const path=require('node:path');
 const E=require('../lib/engine.cjs');
 const script=fs.readFileSync(path.join(__dirname,'../practice.js'),'utf8');
-function practice(storage=new Map()){
+function practice(storage=new Map(),random){
   const localStorage={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)};
   const context={ElectionEngine:E,console,localStorage};
+  if(random)context.Math=Object.assign(Object.create(Math),{random});
   context.window=context;
   vm.runInNewContext(script,context);
   const request=async(op,data)=>(await context.ElectionPractice.request(op,data)).state;
@@ -70,12 +71,13 @@ test('invalid, impractical, and quota-exceeding practice requests preserve the p
   assert.equal((await request('get')).players.length,10);
 });
 
-function table(first=0,n=6){
+function table(first=0,n=6,parallel=false){
   const players=Array.from({length:n},(_,i)=>({id:i?'bot-'+i:'practice-player',name:'مرشح '+i,role:'player'}));
   const s={mode:'auto',practice:true,phase:'lobby',players,host:{id:players[0].id},judge:{id:'auto',role:'judge',auto:true},
-    format:'quick',dealRule:'balanced',districtMode:'random',deckProfile:'balanced',swapRule:'balanced',gameRevision:0};
+    format:'quick',parallel,dealRule:'balanced',districtMode:'random',deckProfile:'balanced',swapRule:'balanced',gameRevision:0};
   E.normalize(s);
   E.start(s,s.host,{first:players[first].id});
+  if(s.pending?.kind==='rally')E.tick(s,s.pending.deadline);
   let id=0;
   const card=(key,value)=>({id:'fixture-'+(++id),key,value});
   for(const p of players)p.hand=[];
@@ -165,4 +167,83 @@ test('a 12-seat practice poll shows the human the new counter window before the 
   const view=await request('get');
   assert.equal(view.pending?.accepted,true);
   assert(view.choices.some(c=>c.type==='intervene'));
+});
+
+test('bot attack and fee ties are not resolved by lobby position',()=>{
+  const {s,players:[a,b,c,d,e],score,card}=table();
+  for(const target of [b,c,d,e])score(target,100);
+  const first=practice(new Map(),()=>0.999).choose,last=practice(new Map(),()=>0).choose;
+  a.hand=[card('burn100')];
+  const attack=E.view(s,a);
+  assert.equal(first(attack).target,b.id);
+  assert.equal(last(attack).target,e.id);
+  a.hand=[card('fee')];
+  const fee=E.view(s,a);
+  assert(!first(fee).targets.includes(e.id));
+  assert(!last(fee).targets.includes(b.id));
+});
+test('rally decisions include the live pending ID, complete district bonuses and skip zero-only placements',()=>{
+  const {choose}=practice();
+  const regions=[{id:0,score:80,group:1},{id:1,score:80,group:2},{id:2,score:0,group:3}];
+  const card={id:'a',key:'vote',value:60};
+  const options=regions.map(r=>({value:r.id}));
+  const view={pending:{kind:'rally',mine:false},me:'b',hand:[card],players:[{id:'b',regions,districtBonus:0}],
+    choices:[{type:'rally',card:card.id,fields:[{name:'region',options}],pendingId:'rally-id'},
+      {type:'rallyPass',fields:[],pendingId:'rally-id'}]};
+  const move=choose(view);
+  assert.equal(move.region,2);
+  assert.equal(move.pendingId,'rally-id');
+  card.value=0;
+  assert.equal(choose(view).type,'rallyPass');
+  card.key='double';delete card.value;
+  regions[0].score=240;
+  assert.equal(choose(view).region,0);
+  view.pending.mine=true;
+  assert.equal(choose(view),null);
+});
+test('parallel bots commit once each, persist their hidden plays and wait for the human after refresh',async()=>{
+  const storage=new Map(),client=practice(storage);
+  const initial=await client.request('create',{participants:12,name:'تركي'});
+  await client.act({type:'setDistrictMode',districtMode:'random'});
+  const opening=await client.act({type:'start',first:initial.me});
+  assert.equal(opening.pending.kind,'rally');
+  assert.equal(opening.pending.mine,false);
+  assert.equal(opening.turn,null);
+  const saved=()=>JSON.parse(storage.get('laylat-practice-v2'));
+  const start=saved().gameRevision;
+  let view=opening;
+  for(let i=0;i<12&&view.pending.submitted<11;i++)view=await client.request('get');
+  assert.equal(view.pending.submitted,11);
+  assert.equal(saved().gameRevision,start+11);
+  assert(view.players.every(p=>p.boardScore===0));
+  const restored=practice(storage);
+  view=await restored.request('get');
+  assert.equal(saved().gameRevision,start+11);
+  assert.equal(view.pending.submitted,11);
+  const choice=restored.choose(view);
+  assert.equal(choice.type,'rally');
+  const revealed=await restored.act(choice);
+  assert.equal(revealed.turn,initial.me);
+  assert.equal(revealed.pending,null);
+  assert(revealed.players.every(p=>p.boardScore>0));
+  assert.equal(revealed.moves,2);
+  assert.equal(saved().gameRevision,start+12);
+});
+test('parallel practice preserves the live human counter on each poll and on reload',async()=>{
+  const {s,players:[me,a,b,c],score,card,play}=table(1,12,true);
+  // Exercise the accelerated polling mode on a reproducible, accepted offer.
+  score(a,180);score(b,120);score(c,80);
+  me.hand=[card('breakSwap')];c.hand=[card('breakSwap')];
+  play(a,'swap',b);
+  const storage=new Map([['laylat-practice-v2',JSON.stringify(s)]]);
+  const client=practice(storage);
+  const view=await client.request('get');
+  const reply=view.choices.find(c=>c.type==='intervene');
+  assert(reply);
+  for(const poll of [client,practice(storage)]){
+    const next=await poll.request('get');
+    assert.equal(next.pending.deadline,view.pending.deadline);
+    assert(next.choices.some(c=>c.type==='intervene'&&c.pendingId===reply.pendingId));
+  }
+  assert.equal(JSON.parse(storage.get('laylat-practice-v2')).gameRevision,1);
 });

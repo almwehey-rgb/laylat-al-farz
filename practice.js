@@ -53,16 +53,60 @@ function actionFrom(choice,values={}){
 // never read the private score sheet, the draw pile, or anyone else's hand.
 const pointsOf=p=>p?p.boardScore+p.regions.reduce((sum,r)=>sum+(r.locked?r.score:0),0):0;
 const openStakes=p=>p?.regions.filter(r=>!r.locked&&r.votes.length)??[];
-function bonusAfterLock(p,stake){
-  if(!p.districtBonus)return 0;
+function shuffledOptions(options){
+  const copy=options.slice();
+  for(let i=copy.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [copy[i],copy[j]]=[copy[j],copy[i]];
+  }
+  return copy;
+}
+function projectedBonus(p,stake,newScore=0){
   const groups=new Set(),strong=new Set();
   let pair=false;
   for(const r of p.regions){
-    if(r.locked||r===stake||!r.group)continue;
-    if(r.score>=60)groups.add(r.group);
-    if(r.score>=100){if(strong.has(r.group))pair=true;strong.add(r.group);}
+    if(r.locked||!r.group)continue;
+    const score=r===stake?newScore:r.score;
+    if(score>=60)groups.add(r.group);
+    if(score>=100){if(strong.has(r.group))pair=true;strong.add(r.group);}
   }
   return groups.size>=3?60:pair?40:0;
+}
+// Only the acting candidate's hand and the still-public board are visible.
+// Evaluate the exact region as part of the move, including whether the
+// placement would open a new district bonus or use an existing double.
+function rallyAction(view,own,difficulty){
+  if(view.pending.mine)return null;
+  const pass=view.choices.find(c=>c.type==='rallyPass');
+  const move=view.choices.find(c=>c.type==='rallyMove');
+  if(move){
+    const best=shuffledOptions(move.fields[0].options).map(o=>{
+      const mine={...own,regions:own.regions.map(r=>({...r,score:r.score+
+        (r.id===o.to?1:r.id===o.from?-1:0)*o.points*(r.double?2:1)}))};
+      const score=mine.regions.reduce((sum,r)=>sum+(r.locked?0:r.score),0)+projectedBonus(mine);
+      return {value:o.value,score};
+    }).sort((a,b)=>b.score-a.score)[0];
+    return best.score>own.boardScore?actionFrom(move,{transfer:best.value}):actionFrom(pass);
+  }
+  const candidates=[];
+  for(const choice of view.choices){
+    if(choice.type!=='rally')continue;
+    const card=view.hand.find(c=>c.id===choice.card);
+    for(const option of choice.fields.find(f=>f.name==='region').options){
+      const r=own.regions.find(r=>r.id===option.value);
+      const gain=card.key==='vote'?card.value*(r.double?2:1):card.key==='double'?r.score:0;
+      const bonus=projectedBonus(own,r,r.score+gain)-(own.districtBonus||0);
+      // Avoid spending a zero, or protecting an empty region. A shield
+      // becomes preferable to a small placement on a valuable district.
+      const shield=card.key==='protect'?Math.min(100,r.score/3):0;
+      const utility=gain+bonus+shield;
+      if(utility>0)candidates.push({choice,region:r.id,utility:utility+(r.protected?5:0)});
+    }
+  }
+  if(!candidates.length)return pass?actionFrom(pass):null;
+  const ranked=shuffledOptions(candidates).sort((a,b)=>b.utility-a.utility);
+  const best=ranked[difficulty==='easy'?Math.floor(Math.random()*Math.min(3,ranked.length)):0];
+  return actionFrom(best.choice,{region:best.region});
 }
 // Estimate the marginal return, not the full amount printed on an offer.
 // The region's own votes were already on the board before locking it.
@@ -72,7 +116,7 @@ function tradeValue(view,own,stake,partner,offer,difficulty){
   const gain=classic?offer.score:Math.min(200,Math.floor(Math.min(stake.score,offer.score)/2));
   const gift=classic?stake.score:gain;
   if(view.closing==='adjourn')return stake.score+gain;
-  const lostBonus=(own.districtBonus||0)-bonusAfterLock(own,stake);
+  const lostBonus=(own.districtBonus||0)-projectedBonus(own,stake);
   const future=view.turnsAhead!=null||!view.laps;
   const giveUpDouble=future&&stake.double&&stake.votes.length<4?60:0;
   const lastSpace=future&&!own.regions.some(r=>r!==stake&&!r.locked&&r.votes.length<4)?100:0;
@@ -85,7 +129,7 @@ function tradeValue(view,own,stake,partner,offer,difficulty){
 }
 function bestSwap(view,own,players,choice,difficulty,offered){
   const field=choice.fields.find(f=>f.name==='target');
-  const options=field.options.map(o=>players.get(o.value));
+  const options=shuffledOptions(field.options).map(o=>players.get(o.value));
   let best={value:-Infinity};
   for(const stake of offered?[offered]:openStakes(own)){
     for(const partner of options)for(const offer of openStakes(partner)){
@@ -99,10 +143,12 @@ function bestSwap(view,own,players,choice,difficulty,offered){
   return best;
 }
 function chooseOption(options,fn){
-  let best,score=-Infinity;
+  // Reservoir sampling avoids giving the first joined player every tie.
+  let best,score=-Infinity,ties=0;
   for(const option of options){
     const n=fn(option);
-    if(n>score){best=option;score=n;}
+    if(n>score){best=option;score=n;ties=1;}
+    else if(n===score&&Math.random()<1/(++ties))best=option;
   }
   return best?.value;
 }
@@ -136,9 +182,10 @@ function botAction(view,difficulty='normal'){
   const choices=view.choices;
   if(!choices.length)return null;
   const players=new Map(view.players.map(p=>[p.id,p]));
+  const own=players.get(view.me);
+  if(view.pending?.kind==='rally')return rallyAction(view,own,difficulty);
   const regionsById=new Map();
   for(const p of view.players)for(const r of p.regions)regionsById.set(r.id,r);
-  const own=players.get(view.me);
   const keyFor=c=>c.as??view.hand.find(h=>h.id===c.card)?.key;
   const swapPlans=new Map();
   let chosen;
@@ -246,7 +293,7 @@ function botAction(view,difficulty='normal'){
       values[f.name]=minVotes(f,Number(chosen.label.match(/\d+/)?.[0]??100));continue;
     }
     if(f.name==='targets'&&f.multiple){
-      values.targets=[...f.options].sort((a,b)=>pointsOf(players.get(b.value))-pointsOf(players.get(a.value)))
+      values.targets=shuffledOptions(f.options).sort((a,b)=>pointsOf(players.get(b.value))-pointsOf(players.get(a.value)))
         .slice(0,f.max).map(o=>o.value);
       continue;
     }
@@ -277,10 +324,13 @@ function botAction(view,difficulty='normal'){
 function advanceBot(){
   if(game.phase!=='playing')return false;
   const pending=game.pending;
-  const chooser=!pending?game.turn:pending.kind==='redirect'?pending.swap.source:pending.chooser;
+  const chooser=!pending?game.turn:pending.kind==='redirect'?pending.swap.source:
+    pending.kind==='swap'&&game.laps&&pending.accepted==null?pending.target:pending.chooser;
+  if(chooser===PLAYER)return false;
   const passed=new Set(pending?.passed);
-  for(const bot of game.players){
+  for(const bot of chooser?game.players:shuffledOptions(game.players)){
     if(bot.id===PLAYER||bot.out||(chooser&&bot.id!==chooser))continue;
+    if(pending?.kind==='rally'&&Object.hasOwn(pending.submitted,bot.id))continue;
     if(pending?.kind==='vote'&&Object.hasOwn(pending.votes,bot.id))continue;
     if(passed.has(bot.id)&&pending.swap?.target!==bot.id)continue;
     const view=E.view(game,bot);
@@ -288,11 +338,21 @@ function advanceBot(){
     if(!action)continue;
     try{E.act(game,bot,action);game.gameRevision++;return true;}catch(error){
       console.warn('Practice decision skipped',error.message);
-      const pass=view.choices.find(c=>c.type==='pass'||c.type==='end');
+      const pass=view.choices.find(c=>['pass','end','rallyPass'].includes(c.type));
       if(pass){try{E.act(game,bot,actionFrom(pass));game.gameRevision++;return true;}catch{}}
     }
   }
   return false;
+}
+function humanDecision(){
+  const p=game.pending;
+  // Everyone can commit independently in a rally or a confidence ballot.
+  // A bot may accept an offer before the human's counter window opens.
+  if(!p||p.kind==='rally'||p.kind==='vote'||
+     (p.kind==='swap'&&p.accepted==null&&p.target!==PLAYER))return false;
+  // When a counter is already being resolved the recipient can accept
+  // early, but cannot refuse until resolution. Let that chain advance.
+  return E.view(game,human()).choices.some(c=>c.type!=='pass'&&!(p.kind==='response'&&c.type==='accept'));
 }
 async function request(op,input){
   if(op==='create')return create(input.name||'أنت',input.participants,input.difficulty);
@@ -302,14 +362,18 @@ async function request(op,input){
     if(E.tick(game))game.gameRevision++;
     else{
       // Keep the wait between human turns manageable without blocking the UI.
-      const steps=Math.ceil(game.players.length/6),until=Date.now()+16;
+      const steps=game.parallel?game.players.length:Math.ceil(game.players.length/6);
+      const until=Date.now()+16;
+      let turns=0;
       for(let i=0;i<steps;i++){
-        const pending=game.pending,accepted=pending?.accepted,step=pending?.played?.length;
+        const pending=game.pending,turn=game.turn;
+        if(game.parallel&&humanDecision())break;
         if(!advanceBot()||Date.now()>=until)break;
-        // Acceptance and countering can mutate the same pending object.
-        // Return the new decision to the human before another bot acts.
-        if(game.pending&&(game.pending!==pending||accepted!==game.pending.accepted||step!==game.pending.played?.length)&&
-          E.view(game,human()).choices.length)break;
+        // Reveal the group result before continuing. A new choice always
+        // gets its full response window, including after a page refresh.
+        if(game.pending!==pending&&(pending?.kind==='rally'||game.pending?.kind==='rally'))break;
+        if(!game.parallel&&humanDecision())break;
+        if(turn!==game.turn&&++turns>=2)break;
       }
     }
     if(game.gameRevision!==previous)save();

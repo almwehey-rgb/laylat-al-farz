@@ -48,9 +48,9 @@ function ui(compact=true) {
   };
   return {apply,run,element};
 }
-function match() {
+function match(parallel=false) {
   const players=Array.from({length:12},(_,i)=>({id:'p'+i,name:'مرشح '+i,role:'player'}));
-  const s={players,host:{id:'p0'},judge:{id:'judge',role:'judge',auto:true},phase:'lobby',
+  const s={parallel,players,host:{id:'p0'},judge:{id:'judge',role:'judge',auto:true},phase:'lobby',
     mode:'auto',format:'quick',swapRule:'balanced',deckProfile:'balanced',districtMode:'random',dealRule:'balanced'};
   E.normalize(s);E.start(s,s.host,{first:'p0'});
   const [first,me]=players;
@@ -140,4 +140,103 @@ test('a plan can be cancelled and does not follow the player into the next turn'
   next();
   assert.doesNotMatch(page.apply(view()),/plan-star|data-direct-confirm/);
   assert.equal(page.run('directChoice'),null);
+});
+
+function submit(page,selector,dataset={}) {
+  return JSON.parse(page.run(`
+    globalThis.response=null;
+    quickAction=action=>{globalThis.response=action;};
+    roomClick({target:{closest:s=>s===${JSON.stringify(selector)}?{dataset:${JSON.stringify(dataset)}}:null}});
+    JSON.stringify(response)
+  `));
+}
+function passRally(s,actor) {
+  const {pendingId,turnId}=E.view(s,actor).choices.find(c=>c.type==='rallyPass');
+  E.act(s,actor,{type:'rallyPass',pendingId,turnId});
+}
+for (const compact of [true,false]) test('private group selection survives other responses and requires confirmation '+(compact?'on mobile':'on desktop'),()=>{
+  const page=ui(compact),{s,first,me,view}=match(true);
+  const initial=view();
+  assert.match(page.apply(initial),/rally-pass/);
+  assert.match(page.element('clock').textContent,/وقت الاختيار/);
+  page.run("showCard('reply')");
+  assert.match(page.element('action-fields').innerHTML,/للأصوات والحماية والدبل/);
+  page.run("byId('action-dialog').close(); showCard('plan'); chooseDirect('region',0)");
+  assert.match(page.element('room').innerHTML,/data-direct-confirm/);
+  assert.equal(s.pending.submitted[me.id],undefined);
+  passRally(s,first);
+  const count={};
+  page.element('room').querySelector=selector=>selector==='.rally-count bdi'?count:null;
+  page.apply(view());
+  assert.equal(count.textContent,page.run('rallyCount(state.pending)'));
+  assert.match(page.apply({...view(),notice:'تحديث آخر'}),/data-direct-confirm/);
+  assert.equal(page.run('directValues.region'),0);
+  assert.equal(s.pending.submitted[me.id],undefined);
+  const action=submit(page,'[data-direct-confirm]');
+  assert.deepEqual(action,{type:'rally',turnId:s.turnId,pendingId:s.pending.id,card:'plan',region:0});
+  E.act(s,me,action);
+  const committed=page.apply(view());
+  assert.match(committed,/سجّلنا اختيارك/);
+  assert.doesNotMatch(committed,/rally-pass|data-direct-confirm|data-save-plan/);
+  assert.equal(page.element('clock').hidden,true);
+  assert.equal(me.regions[0].cards.length,0);
+  assert.equal(E.view(s,first).pending.submitted,2);
+  for(const p of s.players.slice(2))passRally(s,p);
+  assert.doesNotMatch(page.apply(view()),/rally-hub/);
+  assert.equal(me.regions[0].cards[0].id,'plan');
+  assert.equal(s.moves,2);
+  assert.equal(s.turn,first.id);
+});
+
+test('one tap passes, retains cards and shows the next group opportunity before an individual turn',()=>{
+  const page=ui(),{s,me,view}=match(true);
+  const initial=view();
+  page.apply(initial);
+  page.run("handFilter='playable'");
+  const action=submit(page,'[data-choice]',{choice:String(initial.choices.findIndex(c=>c.type==='rallyPass'))});
+  assert.deepEqual(action,{type:'rallyPass',turnId:s.turnId,pendingId:s.pending.id});
+  E.act(s,me,action);
+  const waiting=page.apply(view());
+  assert.match(waiting,/data-hand="plan"/);
+  assert.doesNotMatch(waiting,/rally-pass/);
+  for(const p of s.players)if(p!==me)passRally(s,p);
+  assert.equal(me.hand.length,2);
+  const afterBreak=s.players[s.orders[0][6]];
+  const later=E.view(s,afterBreak);
+  assert.equal(later.turnsAhead,later.untilRally);
+  assert.match(page.apply(later),/جماعي بعد/);
+  page.run("tableInfo('lap')");
+  assert.match(page.element('info-content').innerHTML,/اختيارك سرّي/);
+  for(let i=0;i<6;i++){
+    const player=s.players.find(p=>p.id===s.turn);
+    E.act(s,player,{type:'end',turnId:s.turnId});
+  }
+  assert.match(page.apply(E.view(s,afterBreak)),/الثانية/);
+  assert.equal(page.element('table-info').open,false);
+  assert.match(page.element('table-moment').innerHTML,/الكل يلعب الحين/);
+});
+
+test('a group transfer opens the ordinary picker, survives polling, and closes at reveal',()=>{
+  const page=ui(),{s,first,me,view}=match(true);
+  me.regions[0].cards.push(me.hand.shift());
+  const before=view(),move=before.choices.find(c=>c.type==='rallyMove');
+  const html=page.apply(before);
+  assert.match(html,/تقدر تنقل صوتًا بين مناطقك/);
+  assert.match(html,/rally-pass/);
+  assert.match(html,/rally-move/);
+  assert.doesNotMatch(html,/اختر كرتًا مضيئًا/);
+  assert.equal(submit(page,'[data-choice]',{choice:String(before.choices.indexOf(move))}),null);
+  assert.equal(page.element('action-dialog').open,true);
+  assert.match(page.element('action-fields').innerHTML,/<select name="0"/);
+  assert.equal(page.run('chosen.fields[0].name'),'transfer');
+  passRally(s,first);
+  page.apply(view());
+  assert.equal(page.element('action-dialog').open,true);
+  assert.equal(s.pending.submitted[me.id],undefined);
+  E.act(s,me,{type:'rallyMove',turnId:s.turnId,pendingId:s.pending.id,transfer:0});
+  assert.doesNotMatch(page.apply(view()),/rally-move|rally-pass/);
+  assert.equal(page.element('action-dialog').open,false);
+  assert.equal(me.regions[0].cards.length,1);
+  for(const p of s.players.slice(2))passRally(s,p);
+  assert.equal(me.regions[0].cards.length,0);
 });

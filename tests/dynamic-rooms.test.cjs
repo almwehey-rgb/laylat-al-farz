@@ -42,7 +42,7 @@ test('districts, opening hands and unique cards scale across all formats and bot
       E.start(s,s.host,{first:s.host.id});
       assert.equal(s.cycles,({quick:1,standard:3,classic:n})[format]);
       checkLayout(s,n,quota);
-      assert(s.players.every((p,i)=>p.hand.length===(i===0?7:5)));
+      assert(s.players.every((p,i)=>p.hand.length===(i===0||s.parallel?7:5)));
       assert(s.players.every(p=>p.hand.filter(c=>c.key==='vote'&&c.value>0&&c.value<=180).length>=2));
       const cards=[...s.deck,...s.players.flatMap(p=>p.hand)];
       assert.equal(cards.length,bank);

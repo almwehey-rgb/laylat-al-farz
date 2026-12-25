@@ -5,7 +5,7 @@ const E=require('../lib/engine.cjs');
 const {createHandler}=require('../api/room.js');
 function lobby(n=12,options={}){
   const players=Array.from({length:n},(_,i)=>({id:'p'+i,name:'مرشح '+i,role:'player'}));
-  const s={players,phase:'lobby',judge:{id:'judge',role:'judge'},host:{id:'p0'},mode:'auto',
+  const s={players,parallel:false,phase:'lobby',judge:{id:'judge',role:'judge'},host:{id:'p0'},mode:'auto',
     format:'quick',deckProfile:'balanced',dealRule:'balanced',swapRule:'balanced',districtMode:'random',...options};
   E.normalize(s);
   return s;
@@ -231,12 +231,14 @@ test('instant 12-player demo plays without reading or replacing the normal pract
   const practice=context.ElectionPractice;
   const {state}=practice.demo();
   assert.equal(state.players.length,12);
-  assert.equal(state.turn,state.me);
-  assert.equal(state.laps,3);assert.equal(state.moves,3);
+  assert.equal(state.turn,null);assert.equal(state.nextTurn,state.me);
+  assert.equal(state.pending.kind,'rally');
+  assert.equal(state.laps,3);assert.equal(state.moves,0);
   assert.equal(state.districtLimit,3);assert.equal(state.moveDuration,15);
-  const next=await practice.request('act',{action:state.choices.find(c=>c.type==='end')});
-  assert.equal(next.state.turn,state.nextTurn);
-  await practice.request('get');
+  let next=await practice.request('act',{action:state.choices.find(c=>c.type==='rallyPass')});
+  for(let poll=0;poll<30&&next.state.pending;poll++)next=await practice.request('get');
+  assert.equal(next.state.turn,state.me);
+  assert.equal(next.state.moves,2);
   assert.deepEqual(calls,[]);
 });
 

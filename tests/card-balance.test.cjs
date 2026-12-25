@@ -9,7 +9,7 @@ const vote=n=>card('vote',n);
 function room({n=5,mode='auto',deckProfile='balanced'}={}){
   const players=Array.from({length:n},(_,i)=>({id:'p'+i,name:'مرشح '+i,role:'player'}));
   const judge={id:'judge',name:'الحكم',role:'judge'};
-  const s={mode,phase:'lobby',players,host:{id:players[0].id},judge,format:'quick',
+  const s={mode,parallel:false,phase:'lobby',players,host:{id:players[0].id},judge,format:'quick',
     swapRule:'balanced',districtMode:'random',dealRule:'balanced',deckProfile};
   E.normalize(s);
   E.start(s,mode==='auto'?s.host:judge,{first:players[0].id,judgeEpoch:s.judgeEpoch});
